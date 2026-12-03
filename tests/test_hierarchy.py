@@ -1,4 +1,4 @@
-from conftest import HIERARCHY
+from onenote_test_data import HIERARCHY
 
 from onenote_desktop import parse_hierarchy
 

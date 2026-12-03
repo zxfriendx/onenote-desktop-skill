@@ -1,4 +1,4 @@
-from conftest import PAGE
+from onenote_test_data import PAGE
 
 from onenote_desktop import convert_page
 

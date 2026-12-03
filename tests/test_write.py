@@ -122,7 +122,7 @@ def test_writer_replace_and_create():
 
 
 def test_resolve_by_path():
-    from conftest import HIERARCHY
+    from onenote_test_data import HIERARCHY
 
     h = parse_hierarchy(HIERARCHY)
     assert h.resolve_section("demo/projects/alpha").id == "{S2}"

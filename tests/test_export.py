@@ -1,6 +1,6 @@
 import json
 
-from conftest import FakeClient
+from onenote_test_data import FakeClient
 
 from onenote_desktop import Exporter, Extractor, filters
 
