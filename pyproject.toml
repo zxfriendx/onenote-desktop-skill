@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling>=1.18"]
+build-backend = "hatchling.build"
+
+[project]
+name = "onenote-extractor"
+dynamic = ["version"]
+description = "Extract notes from the OneNote desktop app (via its COM API) to Markdown, text or JSON."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+keywords = ["onenote", "markdown", "export", "com", "notes", "obsidian"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Topic :: Text Processing :: Markup :: Markdown",
+    "Topic :: Utilities",
+]
+# comtypes is only needed (and only installable) on Windows; the converter and
+# hierarchy parser are pure Python and work anywhere.
+dependencies = ["comtypes>=1.2; sys_platform == 'win32'"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+onenote-extract = "onenote_extractor.cli:main"
+
+[tool.hatch.version]
+path = "src/onenote_extractor/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/onenote_extractor"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,152 @@
+"""Thin wrapper over the OneNote desktop COM API (``OneNote.Application``).
+
+OneNote's COM server only exposes a vtable interface (``IApplication``); late-bound
+``IDispatch`` clients such as ``win32com.client.Dispatch`` fail against it. We
+therefore load the OneNote type library through ``comtypes`` and call
+``QueryInterface(IApplication)`` to get early-bound access.
+
+Requirements: Windows, the classic OneNote desktop app (Microsoft 365 / 2016+),
+and ``comtypes``. The Microsoft Store "OneNote for Windows 10" app has no COM API.
+"""
+
+from __future__ import annotations
+
+import base64
+from typing import Any, Optional, Protocol
+
+from .hierarchy import Hierarchy, parse_hierarchy
+
+# OneNote 2013+ type library (still current in Microsoft 365).
+TYPELIB = ("{0EA692EE-BB50-4E3C-AEF0-356D91732725}", 1, 1)
+PROG_ID = "OneNote.Application"
+
+# HierarchyScope
+HS_SELF, HS_CHILDREN, HS_NOTEBOOKS, HS_SECTIONS, HS_PAGES = 0, 1, 2, 3, 4
+# XMLSchema: xs2013 is the schema this package parses.
+XS_2013 = 2
+# PageInfo
+PI_BASIC, PI_BINARY_DATA = 0, 1
+
+
+class OneNoteError(RuntimeError):
+    """Raised when OneNote cannot be reached or a COM call fails."""
+
+
+class PageSource(Protocol):
+    """What the extractor needs from a backend. Implemented by :class:`OneNoteClient`;
+    tests and alternative backends can supply their own."""
+
+    def hierarchy(self) -> Hierarchy: ...
+
+    def page_xml(self, page_id: str) -> str: ...
+
+    def binary(self, page_id: str, callback_id: str) -> bytes: ...
+
+
+def _com_error(action: str, exc: Exception) -> OneNoteError:
+    hresult = getattr(exc, "hresult", None)
+    code = f" (HRESULT 0x{hresult & 0xFFFFFFFF:08X})" if isinstance(hresult, int) else ""
+    return OneNoteError(f"{action} failed{code}: {exc}")
+
+
+class OneNoteClient:
+    """Live connection to the OneNote desktop application."""
+
+    def __init__(self, app: Any = None):
+        self._app = app
+
+    @property
+    def app(self) -> Any:
+        if self._app is None:
+            self._app = self._connect()
+        return self._app
+
+    @staticmethod
+    def _connect() -> Any:
+        try:
+            import comtypes.client  # noqa: WPS433 (Windows-only, imported lazily)
+        except ImportError as exc:  # pragma: no cover - platform specific
+            raise OneNoteError(
+                "comtypes is not installed or this is not Windows; "
+                "the OneNote COM API is only available on Windows."
+            ) from exc
+        try:
+            mod = comtypes.client.GetModule(TYPELIB)
+        except Exception as exc:  # pragma: no cover - platform specific
+            raise OneNoteError(
+                "Could not load the OneNote type library. Is the OneNote desktop "
+                "app installed? (The Store/Windows 10 app has no COM API.)"
+            ) from exc
+        try:
+            raw = comtypes.client.CreateObject(PROG_ID)
+            return raw.QueryInterface(mod.IApplication)
+        except Exception as exc:  # pragma: no cover - platform specific
+            raise _com_error("Connecting to OneNote", exc) from exc
+
+    # -- raw XML -----------------------------------------------------------------
+
+    def hierarchy_xml(self, start_id: str = "", scope: int = HS_PAGES) -> str:
+        try:
+            return self.app.GetHierarchy(
+                bstrStartNodeID=start_id, hsScope=scope, xsSchema=XS_2013
+            )
+        except Exception as exc:
+            raise _com_error("GetHierarchy", exc) from exc
+
+    def page_xml(self, page_id: str, include_binary: bool = False) -> str:
+        info = PI_BINARY_DATA if include_binary else PI_BASIC
+        try:
+            return self.app.GetPageContent(
+                bstrPageID=page_id, pageInfoToExport=info, xsSchema=XS_2013
+            )
+        except Exception as exc:
+            raise _com_error(f"GetPageContent({page_id})", exc) from exc
+
+    def search_xml(self, query: str, start_id: str = "") -> str:
+        try:
+            return self.app.FindPages(
+                bstrStartNodeID=start_id,
+                bstrSearchString=query,
+                fIncludeUnindexedPages=False,
+                fDisplay=False,
+                xsSchema=XS_2013,
+            )
+        except Exception as exc:
+            raise _com_error("FindPages", exc) from exc
+
+    # -- parsed ------------------------------------------------------------------
+
+    def hierarchy(self, start_id: str = "") -> Hierarchy:
+        return parse_hierarchy(self.hierarchy_xml(start_id, HS_PAGES))
+
+    def search(self, query: str, start_id: str = "") -> Hierarchy:
+        """Full-text search using OneNote's own index. Returns the matching pages
+        as a (pruned) hierarchy."""
+        return parse_hierarchy(self.search_xml(query, start_id))
+
+    def binary(self, page_id: str, callback_id: str) -> bytes:
+        """Fetch an embedded object (image, file) referenced by a ``CallbackID``."""
+        try:
+            b64 = self.app.GetBinaryPageContent(
+                bstrPageID=page_id, bstrCallbackID=callback_id
+            )
+        except Exception as exc:
+            raise _com_error("GetBinaryPageContent", exc) from exc
+        return base64.b64decode(b64)
+
+    def navigate_to(self, object_id: str, new_window: bool = False) -> None:
+        """Open a notebook, section or page in the OneNote UI."""
+        self.app.NavigateTo(
+            bstrHierarchyObjectID=object_id, bstrObjectID="", fNewWindow=new_window
+        )
+
+
+def connect() -> OneNoteClient:
+    """Create a client and connect immediately (raises :class:`OneNoteError`)."""
+    client = OneNoteClient()
+    _ = client.app
+    return client
+
+
+def default_client(client: Optional[PageSource] = None) -> PageSource:
+    return client if client is not None else OneNoteClient()
