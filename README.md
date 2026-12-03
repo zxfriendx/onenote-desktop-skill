@@ -114,6 +114,7 @@ pip install git+https://github.com/zxfriendx/onenote-desktop-skill
 | `todos [SELECTOR…] [--all] [--since WHEN]` | Open (or all) to-dos across notebooks, grouped by page. |
 | `recent [SELECTOR…] [--since WHEN]` | Recently modified pages, newest first (default: last 7 days). |
 | `export [SELECTOR…] -o DIR` | Export pages to Markdown, text or JSON files, incrementally. |
+| `import PATH… --to SECTION [-r] [--update]` | Create pages from Markdown files or folders (the inverse of `export`). |
 | `create-page SECTION [-t TITLE]` | Create a page from Markdown. |
 | `append PAGE` | Add Markdown below a page's existing content. |
 | `replace PAGE [-t TITLE]` | Replace a page's body (and optionally its title). |
@@ -154,6 +155,11 @@ DIR/
         Launch checklist.md        # YAML front matter + Markdown
         Launch checklist.assets/   # images and attachments (--images)
 ```
+
+`import` reads these files back: `title` and `onenote_id` front matter are respected,
+images next to the files are embedded, and `--update` replaces the original pages
+(backed up first) instead of creating copies. It also works for Markdown from
+Obsidian, Notion exports and other tools.
 
 Renamed and moved pages have their old file cleaned up. `--prune` also removes
 files for pages that are no longer in the selection.

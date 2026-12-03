@@ -65,6 +65,7 @@ They print one JSON line, for example `{"id": "...", "path": "..."}`.
 ```powershell
 onenote-desktop create-page "Work/Inbox" --text "# Title`n`nBody with **bold** and - [ ] tasks"
 onenote-desktop create-page "Work/Inbox" --file notes.md        # '# Title' line -> page title
+onenote-desktop import ./notes-folder --to "Work/Imported"      # one page per .md file (-r: subfolders)
 onenote-desktop append "Work/Inbox/Title" --text "## Update`n- new item"
 onenote-desktop replace "Work/Inbox/Title" --file revised.md    # replaces the whole body
 onenote-desktop check "Work/Inbox/Title" "buy milk"              # tick a to-do (--uncheck to undo)

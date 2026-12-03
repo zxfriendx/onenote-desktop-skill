@@ -22,10 +22,9 @@ def test_export_then_import_roundtrip(client, notebook, section, writer, read_md
     assert res.count("created") == 2, [f.to_dict() for f in res.files]
 
     h = client.hierarchy()
-    src = {p.name: read_md(p.id) for p in h.find_page_section(section[0]).pages} \
-        if hasattr(h, "find_page_section") else {
-            p.name: read_md(p.id) for s in h.iter_sections() if s.id == section[0] for p in s.pages}
-    dst = {p.name: read_md(p.id) for s in h.iter_sections() if s.id == target for p in s.pages}
+    sections = {s.id: s for s in h.iter_sections()}
+    src = {p.name: read_md(p.id) for p in sections[section[0]].pages}
+    dst = {p.name: read_md(p.id) for p in sections[target].pages}
     assert dst == src
-    assert "<one:Image" in client.page_xml(next(
-        p.id for s in h.iter_sections() if s.id == target for p in s.pages if p.name == "With image"))
+    with_image = next(p for p in sections[target].pages if p.name == "With image")
+    assert "<one:Image" in client.page_xml(with_image.id)
