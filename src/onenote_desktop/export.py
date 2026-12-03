@@ -252,7 +252,8 @@ class Exporter:
                 continue
 
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(self._render(extracted), encoding="utf-8", newline="\n")
+            with open(target, "w", encoding="utf-8", newline="\n") as fh:  # LF on every OS
+                fh.write(self._render(extracted))
             self.manifest[page.id] = {
                 "file": rel,
                 "title": extracted.title,
