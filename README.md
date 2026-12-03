@@ -39,7 +39,26 @@ $ onenote-desktop append "My Notebook/Projects/Website/Launch checklist" --text 
 
 ## Install
 
-### As a Claude Code skill
+### As a Claude Code plugin (recommended)
+
+In Claude Code (2.1.275 or later):
+
+```text
+/plugin install onenote-desktop --marketplace zxfriendx/onenote-desktop-skill
+```
+
+On older versions, use two steps:
+`/plugin marketplace add zxfriendx/onenote-desktop-skill`, then
+`/plugin install onenote-desktop@onenote-desktop-skill`.
+
+The plugin provides the skill; the skill uses the Python package, so install that too:
+
+```powershell
+python -m pip install "git+https://github.com/zxfriendx/onenote-desktop-skill"
+onenote-desktop doctor        # or: python -m onenote_desktop doctor
+```
+
+### As a plain Claude Code skill
 
 ```powershell
 git clone https://github.com/zxfriendx/onenote-desktop-skill "$env:USERPROFILE\.claude\skills\onenote-desktop"
@@ -106,6 +125,7 @@ pip install git+https://github.com/zxfriendx/onenote-desktop-skill
 | `create-section PARENT NAME [--group]` | Create a section or section group. |
 | `open REF` | Show a page/section/notebook in the OneNote window. |
 | `mcp` | Run as an MCP server on stdio (needs the `[mcp]` extra). |
+| `doctor [--json]` | Check Python, OneNote, comtypes, the COM connection, PATH and the backup folder. |
 | `backups [PAGE] [--json]` | List automatic page backups, newest first. |
 | `restore BACKUP [--latest] [--to SECTION]` | Put a page back from a backup (images included). |
 
@@ -236,8 +256,11 @@ Built-ins: `strip_trailing_lines`, `remove_lines`, `replace`, `skip_titles`,
 
 ## Troubleshooting
 
+Run `onenote-desktop doctor` first: it checks each requirement and prints a fix.
+
 | Symptom | Cause / fix |
 | --- | --- |
+| `onenote-desktop` is not recognized | Python's Scripts folder isn't on PATH. Use `python -m onenote_desktop …`. |
 | "Could not load the OneNote type library" | The OneNote desktop app isn't installed (the Store app doesn't count). |
 | `HRESULT 0x80042014` | The page or section no longer exists. Re-run `scan`. |
 | A section fails to export | It's password-protected. Unlock it in OneNote and re-run. |

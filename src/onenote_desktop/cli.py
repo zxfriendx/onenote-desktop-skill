@@ -404,6 +404,17 @@ def cmd_restore(args) -> int:
     return ctx.finish({"id": page_id, "restored_from": backup.id})
 
 
+def cmd_doctor(args) -> int:
+    from .doctor import format_checks, run_checks
+
+    checks = run_checks(connect=not args.offline)
+    if args.json:
+        print(json.dumps([c.to_dict() for c in checks], indent=2, ensure_ascii=False))
+    else:
+        print(format_checks(checks))
+    return 1 if any(c.ok is False and c.name != "CLI on PATH" for c in checks) else 0
+
+
 def cmd_mcp(args) -> int:
     from .mcp_server import run_stdio
 
@@ -599,6 +610,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="restore as a new page in this section instead of in place")
     write_flags(p, backup=False)
     p.set_defaults(func=cmd_restore)
+
+    p = sub.add_parser("doctor", help="Check that everything needed is installed and working")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--offline", action="store_true", help="don't connect to OneNote")
+    p.set_defaults(func=cmd_doctor)
 
     p = sub.add_parser("mcp", help="Run as an MCP server on stdio (needs the [mcp] extra)")
     p.set_defaults(func=cmd_mcp)

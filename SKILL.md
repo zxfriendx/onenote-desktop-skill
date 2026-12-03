@@ -11,14 +11,20 @@ It reads pages as Markdown and writes Markdown back as native OneNote formatting
 ## Check it's available
 
 ```powershell
-onenote-desktop --version
+onenote-desktop doctor
 ```
 
-If the command is missing, install the package from this skill's folder:
-`pip install -e <this skill's directory>`. It needs Windows, Python 3.9+, and the
-**OneNote desktop app** (Microsoft 365 / 2016). The Store app "OneNote for
-Windows 10" has no COM API. The first command may take a few seconds while
-OneNote starts.
+- **"onenote-desktop" not found:** Python's Scripts folder may not be on PATH.
+  Try `python -m onenote_desktop doctor`. If that works, use
+  `python -m onenote_desktop` in place of `onenote-desktop` in every command below.
+- **Package not installed** (`No module named onenote_desktop`): ask the user before
+  installing it, then run
+  `python -m pip install "git+https://github.com/zxfriendx/onenote-desktop-skill"`.
+- **Any `FAIL` line in `doctor`:** show the user its hint. It needs Windows, Python
+  3.9+, and the **OneNote desktop app** (Microsoft 365 / 2016). The Store app
+  "OneNote for Windows 10" has no COM API.
+
+The first command may take a few seconds while OneNote starts.
 
 ## Addressing things
 

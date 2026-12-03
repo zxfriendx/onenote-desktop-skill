@@ -1,0 +1,11 @@
+{
+  "name": "onenote-desktop",
+  "version": "0.3.0",
+  "description": "Read, search, export and write notes in the OneNote desktop app on Windows (COM API; no Graph, no sign-in).",
+  "author": { "name": "zxfriendx" },
+  "homepage": "https://github.com/zxfriendx/onenote-desktop-skill",
+  "repository": "https://github.com/zxfriendx/onenote-desktop-skill",
+  "license": "MIT",
+  "keywords": ["onenote", "notes", "markdown", "windows", "com"],
+  "skills": "./"
+}

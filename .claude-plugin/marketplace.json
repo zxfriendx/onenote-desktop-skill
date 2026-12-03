@@ -1,0 +1,14 @@
+{
+  "name": "onenote-desktop-skill",
+  "description": "OneNote desktop (Windows) tools for Claude: read, search, export and write notes via OneNote's COM API.",
+  "owner": {
+    "name": "zxfriendx"
+  },
+  "plugins": [
+    {
+      "name": "onenote-desktop",
+      "source": "./",
+      "description": "Read, search, export and write notes in the OneNote desktop app on Windows."
+    }
+  ]
+}

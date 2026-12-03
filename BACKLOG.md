@@ -42,7 +42,7 @@ running against real OneNote, without touching anyone's real notebooks.
 - Done when: an MCP client can list tools and call search/read/append; README has
   the Claude Desktop config snippet.
 
-## 5. Easier install and diagnostics ☐
+## 5. Easier install and diagnostics ☑
 *On Windows, Python's Scripts folder is often not on PATH.*
 - `doctor` command: checks the platform, comtypes, the type library, OneNote's
   version and that it responds.
