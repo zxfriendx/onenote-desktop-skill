@@ -1,18 +1,18 @@
 """Example filters. Use from the CLI:
 
-    onenote-extract export -o out --filter examples/my_filters.py:strip_footer \
+    onenote-desktop export -o out --filter examples/my_filters.py:strip_footer \
                                   --filter examples/my_filters.py:redact_emails
 
 or from Python:
 
-    from onenote_extractor import Extractor
+    from onenote_desktop import Extractor
     from my_filters import strip_footer, redact_emails
     Extractor(filters=[strip_footer, redact_emails])
 """
 
 import re
 
-from onenote_extractor import filters
+from onenote_desktop import filters
 
 # Remove a status checklist kept at the bottom of pages, e.g.
 #   - [x] Drafted

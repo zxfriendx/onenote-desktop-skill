@@ -1,4 +1,4 @@
-"""Command-line interface: ``onenote-extract`` (or ``python -m onenote_extractor``)."""
+"""Command-line interface: ``onenote-desktop`` (or ``python -m onenote_desktop``)."""
 
 from __future__ import annotations
 
@@ -6,16 +6,18 @@ import argparse
 import importlib
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from . import __version__
 from .client import OneNoteClient, OneNoteError
 from .convert import convert_page
 from .export import FORMATS, Exporter
 from .extractor import Extractor, PageFilter
-from .hierarchy import Hierarchy, SectionGroup
+from .hierarchy import Hierarchy
+from .write import Writer
 
 
 def _load_filter(spec: str) -> PageFilter:
@@ -147,7 +149,8 @@ def cmd_export(args) -> int:
 
 def cmd_page(args) -> int:
     client = OneNoteClient()
-    xml = client.page_xml(args.page_id)
+    page = _page(client, args.page)
+    xml = client.page_xml(page.id)
     if args.format == "xml":
         print(xml)
         return 0
@@ -173,13 +176,122 @@ def cmd_search(args) -> int:
     return 0
 
 
+# --------------------------------------------------------------------------- write
+
+
+def _page(client: OneNoteClient, ref: str):
+    try:
+        return client.hierarchy().resolve_page(ref)
+    except LookupError as exc:
+        raise OneNoteError(str(exc)) from None
+
+
+def _read_markdown(args) -> Tuple[str, str]:
+    """Markdown from --text, --file (or '-' / nothing = stdin). Returns (md, base_dir)."""
+    if getattr(args, "text", None) is not None:
+        return args.text, os.getcwd()
+    path = getattr(args, "file", None)
+    if path and path != "-":
+        with open(path, encoding="utf-8-sig") as fh:
+            return fh.read(), os.path.dirname(os.path.abspath(path))
+    if sys.stdin is None or sys.stdin.isatty():
+        raise OneNoteError("no content: pass --text, --file, or pipe Markdown on stdin")
+    try:
+        sys.stdin.reconfigure(encoding="utf-8")
+    except (AttributeError, ValueError):
+        pass
+    return sys.stdin.read(), os.getcwd()
+
+
+def _emit(obj: dict) -> None:
+    print(json.dumps(obj, ensure_ascii=False))
+
+
+def cmd_create_page(args) -> int:
+    client = OneNoteClient()
+    try:
+        section = client.hierarchy().resolve_section(args.section)
+    except LookupError as exc:
+        raise OneNoteError(str(exc)) from None
+    md, base = _read_markdown(args)
+    page_id = Writer(client, args.heading_offset).create_page(section.id, md, args.title, base)
+    page = client.hierarchy().find_page(page_id)
+    _emit({"id": page_id, "path": page.path if page else section.path})
+    return 0
+
+
+def cmd_append(args) -> int:
+    client = OneNoteClient()
+    page = _page(client, args.page)
+    md, base = _read_markdown(args)
+    Writer(client, args.heading_offset).append(page.id, md, base)
+    _emit({"id": page.id, "path": page.path, "appended": True})
+    return 0
+
+
+def cmd_replace(args) -> int:
+    client = OneNoteClient()
+    page = _page(client, args.page)
+    md, base = _read_markdown(args)
+    Writer(client, args.heading_offset).replace(page.id, md, args.title, base)
+    _emit({"id": page.id, "replaced": True})
+    return 0
+
+
+def cmd_rename_page(args) -> int:
+    client = OneNoteClient()
+    page = _page(client, args.page)
+    Writer(client).set_title(page.id, args.title)
+    _emit({"id": page.id, "title": args.title})
+    return 0
+
+
+def cmd_delete_page(args) -> int:
+    client = OneNoteClient()
+    page = _page(client, args.page)
+    Writer(client).delete_page(page.id, permanent=args.permanent)
+    _emit({"id": page.id, "path": page.path, "deleted": True,
+           "recycle_bin": not args.permanent})
+    return 0
+
+
+def cmd_create_section(args) -> int:
+    client = OneNoteClient()
+    try:
+        parent = client.hierarchy().resolve_container(args.parent)
+    except LookupError as exc:
+        raise OneNoteError(str(exc)) from None
+    writer = Writer(client)
+    make = writer.create_section_group if args.group else writer.create_section
+    new_id = make(parent.id, args.name)
+    _emit({"id": new_id, "path": f"{parent.path}/{args.name}"})
+    return 0
+
+
+def cmd_open(args) -> int:
+    client = OneNoteClient()
+    h = client.hierarchy()
+    target = None
+    for resolve in (h.resolve_page, h.resolve_section, h.resolve_container):
+        try:
+            target = resolve(args.ref)
+            break
+        except LookupError:
+            continue
+    if target is None:
+        raise OneNoteError(f"Nothing called {args.ref!r}")
+    client.navigate_to(target.id)
+    _emit({"id": target.id, "opened": True})
+    return 0
+
+
 # --------------------------------------------------------------------------- main
 
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        prog="onenote-extract",
-        description="Extract notes from the OneNote desktop app via its COM API.",
+        prog="onenote-desktop",
+        description="Read and write the OneNote desktop app via its COM API.",
     )
     ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = ap.add_subparsers(dest="command", required=True)
@@ -215,8 +327,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-v", "--verbose", action="store_true", help="also list unchanged pages")
     p.set_defaults(func=cmd_export)
 
-    p = sub.add_parser("page", help="Print a single page by ID")
-    p.add_argument("page_id")
+    page_help = 'page ID, or "Notebook/[Group/]Section/Page title"'
+    p = sub.add_parser("page", help="Print one page as Markdown, text or raw XML")
+    p.add_argument("page", help=page_help)
     p.add_argument("-f", "--format", choices=("md", "txt", "xml"), default="md")
     p.add_argument("--ocr", action="store_true")
     p.add_argument("--heading-offset", type=int, default=1)
@@ -226,6 +339,52 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("query")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_search)
+
+    # -- writing ---------------------------------------------------------------
+
+    def content_args(p):
+        g = p.add_mutually_exclusive_group()
+        g.add_argument("--text", help="Markdown content")
+        g.add_argument("--file", help="Markdown file ('-' or omitted: read stdin)")
+        p.add_argument("--heading-offset", type=int, default=1,
+                       help="'#' levels above OneNote headings (default 1: ## -> Heading 1)")
+
+    p = sub.add_parser("create-page", help="Create a page from Markdown (prints JSON)")
+    p.add_argument("section", help='section ID or "Notebook/[Group/]Section" path')
+    p.add_argument("-t", "--title", help="page title (default: leading '# Title' line)")
+    content_args(p)
+    p.set_defaults(func=cmd_create_page)
+
+    p = sub.add_parser("append", help="Append Markdown below a page's existing content")
+    p.add_argument("page", help=page_help)
+    content_args(p)
+    p.set_defaults(func=cmd_append)
+
+    p = sub.add_parser("replace", help="Replace a page's body (and title) with Markdown")
+    p.add_argument("page", help=page_help)
+    p.add_argument("-t", "--title")
+    content_args(p)
+    p.set_defaults(func=cmd_replace)
+
+    p = sub.add_parser("rename-page", help="Change a page's title")
+    p.add_argument("page", help=page_help)
+    p.add_argument("title")
+    p.set_defaults(func=cmd_rename_page)
+
+    p = sub.add_parser("delete-page", help="Delete a page (to the recycle bin)")
+    p.add_argument("page", help=page_help)
+    p.add_argument("--permanent", action="store_true", help="skip the recycle bin")
+    p.set_defaults(func=cmd_delete_page)
+
+    p = sub.add_parser("create-section", help="Create a section (or --group) in a notebook/group")
+    p.add_argument("parent", help='notebook or section group, by ID or path')
+    p.add_argument("name")
+    p.add_argument("--group", action="store_true", help="create a section group instead")
+    p.set_defaults(func=cmd_create_section)
+
+    p = sub.add_parser("open", help="Show a page, section or notebook in the OneNote window")
+    p.add_argument("ref", help="ID or path")
+    p.set_defaults(func=cmd_open)
     return ap
 
 

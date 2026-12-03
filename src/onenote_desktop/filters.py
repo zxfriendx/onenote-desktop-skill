@@ -1,6 +1,6 @@
 """Ready-made page filters. A filter is any ``callable(ExtractedPage) -> ExtractedPage | None``;
 return ``None`` to drop the page. Write your own and pass them to
-:class:`~onenote_extractor.Extractor` / the ``--filter`` CLI option.
+:class:`~onenote_desktop.Extractor` / the ``--filter`` CLI option.
 """
 
 from __future__ import annotations

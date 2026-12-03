@@ -1,6 +1,6 @@
 from conftest import HIERARCHY
 
-from onenote_extractor import parse_hierarchy
+from onenote_desktop import parse_hierarchy
 
 
 def test_nested_groups_and_paths():

@@ -2,7 +2,7 @@ import json
 
 from conftest import FakeClient
 
-from onenote_extractor import Exporter, Extractor, filters
+from onenote_desktop import Exporter, Extractor, filters
 
 
 def test_export_tree_and_incremental(tmp_path, fake_client):

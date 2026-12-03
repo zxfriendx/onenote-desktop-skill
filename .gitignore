@@ -13,5 +13,5 @@ htmlcov/
 out/
 export/
 notes/
-*.onenote-extract.json
-.onenote-extract.json
+*.onenote-desktop.json
+.onenote-desktop.json

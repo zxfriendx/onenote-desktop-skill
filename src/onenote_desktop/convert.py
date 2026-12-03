@@ -89,6 +89,7 @@ class _Block:
     md: str
     plain: str
     indent: str = ""
+    ordered: bool = False
 
 
 # --------------------------------------------------------------------------- inline
@@ -390,7 +391,8 @@ class _Converter:
                     marker = "1."  # Markdown only knows numeric ordered lists
             first = f"{marker} " + (todo or "")
             blocks.append(_Block(
-                "li", _indent_lines(md, indent, first), (todo or "") + plain, indent
+                "li", _indent_lines(md, indent, first), (todo or "") + plain, indent,
+                ordered=number is not None,
             ))
             child_indent = indent + " " * (len(marker) + 1)
         elif plain:
@@ -401,7 +403,8 @@ class _Converter:
                 one_line = md.replace("  \n", " ")
                 blocks.append(_Block("h", indent + "#" * level + " " + one_line, plain, indent))
             elif style == "code" or all_code:
-                blocks.append(_Block("code", plain, plain, indent))
+                raw = "".join(r.text for r in runs).replace("\xa0", " ").rstrip()
+                blocks.append(_Block("code", raw, raw, indent))  # keep indentation
             elif style in ("blockquote", "quote"):
                 blocks.append(_Block("quote", _indent_lines(md, indent, "> ").replace(
                     "\n" + indent + "  ", "\n" + indent + "> "), plain, indent))
@@ -508,7 +511,7 @@ def _join(blocks: List[_Block]) -> Tuple[str, str]:
         if b.kind == "code" and merged and merged[-1].kind == "code" and merged[-1].indent == b.indent:
             merged[-1].plain += "\n" + b.plain
         else:
-            merged.append(_Block(b.kind, b.md, b.plain, b.indent))
+            merged.append(_Block(b.kind, b.md, b.plain, b.indent, b.ordered))
     for b in merged:
         if b.kind == "code":
             fence = "````" if "```" in b.plain else "```"
@@ -521,7 +524,11 @@ def _join(blocks: List[_Block]) -> Tuple[str, str]:
         if not b.md.strip():
             continue
         if prev is not None:
-            md_parts.append("\n" if prev.kind == "li" and b.kind == "li" else "\n\n")
+            # Consecutive list items stay tight, unless the list type changes at
+            # the same level (bullets -> numbers), which must start a new list.
+            tight = prev.kind == "li" and b.kind == "li" and not (
+                prev.indent == b.indent and prev.ordered != b.ordered)
+            md_parts.append("\n" if tight else "\n\n")
         md_parts.append(b.md)
         prev = b
     plain = "\n".join(b.plain for b in merged if b.plain)

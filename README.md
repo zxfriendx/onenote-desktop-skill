@@ -1,116 +1,167 @@
-# onenote-extractor
+# onenote-desktop-skill
 
-Pull your notes out of the **OneNote desktop app** as clean Markdown, plain text or
-JSON, using OneNote's own COM API. No Microsoft Graph, no Azure app registration,
-no sign-in: if OneNote can open the notebook, you can export it. That includes local
-notebooks and SharePoint/OneDrive notebooks that are synced to the desktop app.
+Read **and write** the Microsoft **OneNote desktop app** from Python, the command
+line, or an AI agent. It talks to OneNote through the app's own COM API, so there's
+no Microsoft Graph, no Azure app registration and no sign-in: if OneNote on your PC
+can open a notebook, this can read and write it. That covers local notebooks and
+OneDrive/SharePoint notebooks synced in the app.
+
+Three ways to use it:
+
+- **A skill for AI agents.** [`SKILL.md`](SKILL.md) teaches Claude Code (or any
+  agent that supports Agent Skills) to search, read, export and write your notes safely.
+- **A CLI**, `onenote-desktop`: scan, search, read, export, create, append, replace…
+- **A Python library**: `Extractor`, `Exporter` and `Writer`, with pluggable filters.
 
 ```text
-$ onenote-extract scan
+$ onenote-desktop scan
 [N] My Notebook
     [S] Quick Notes (12 pages)
     [G] Projects
         [S] Website (8 pages)
-        [S] Garden (3 pages)
 
-$ onenote-extract export "My Notebook/Projects" -o notes --images
-Exporting to C:\Users\me\notes
-  written   My Notebook/Projects/Website/Launch checklist.md
-  ...
-11 written, 0 unchanged, 0 skipped, 0 removed, 0 failed
+$ onenote-desktop page "My Notebook/Projects/Website/Launch checklist"
+# Launch checklist
+
+- [x] Buy domain
+- [ ] Set up **TLS**
+
+$ onenote-desktop append "My Notebook/Projects/Website/Launch checklist" --text "- [ ] Announce"
+{"id": "{...}", "path": "My Notebook/Projects/Website/Launch checklist", "appended": true}
 ```
-
-## Features
-
-- **Faithful Markdown**: headings, nested bullet and numbered lists, to-do tags as
-  `- [ ]` / `- [x]` task items, tables, bold/italic/strikethrough, links, code
-  (monospace text becomes inline code or fenced blocks), images and attachments.
-- **Incremental export**: a manifest records each page's last-modified time, so
-  re-runs only fetch changed pages. Renamed or moved pages have their old file
-  cleaned up, and `--prune` removes files for deleted pages.
-- **Selection by path glob**: `"Work"`, `"Work/Projects/*"`, `"*/Journal"`. Nested
-  section groups and subpages are supported, and the recycle bin is skipped unless
-  you ask for it.
-- **Images and OCR**: saves embedded images and files next to each page, and can
-  include the text OneNote has already recognised in images.
-- **Pluggable filters**: drop pages or rewrite content with small Python functions,
-  from the CLI or the library.
-- **Library first**: the CLI is a thin layer over a documented Python API. The XML
-  parsing and Markdown conversion are pure Python, with no COM needed, so you can
-  test them anywhere.
 
 ## Requirements
 
-- Windows with the **OneNote desktop app** (Microsoft 365 / OneNote 2016 or later).
+- Windows with the **OneNote desktop app** (Microsoft 365, OneNote 2016 or later).
   The Microsoft Store app "OneNote for Windows 10" has no COM API and won't work.
 - Python 3.9+
 
 ## Install
 
+### As a Claude Code skill
+
 ```powershell
-pip install git+https://github.com/<you>/onenote-extractor
-# or from a clone:
-pip install -e .
+git clone https://github.com/zxfriendx/onenote-desktop-skill "$env:USERPROFILE\.claude\skills\onenote-desktop"
+pip install -e "$env:USERPROFILE\.claude\skills\onenote-desktop"
 ```
 
-OneNote must be installed. The script starts OneNote, or attaches to it if it's already running.
+Restart Claude Code and ask things like *"what did I write in OneNote about the
+budget?"* or *"add these action items to my Meetings page in OneNote"*. Before
+anything destructive, the skill tells the agent to confirm the target and ask you
+first. It prefers appending to overwriting, and deleted pages go to OneNote's recycle bin.
 
-## CLI
+### As a CLI / library
+
+```powershell
+pip install git+https://github.com/zxfriendx/onenote-desktop-skill
+```
+
+## CLI reference
+
+| Command | What it does |
+| --- | --- |
+| `scan [SELECTOR…] [-p] [--json]` | Show notebooks, section groups, sections (and pages with `-p`). |
+| `search QUERY [--json]` | Full-text search using OneNote's own index. |
+| `page PAGE [-f md\|txt\|xml]` | Print one page. |
+| `export [SELECTOR…] -o DIR` | Export pages to Markdown, text or JSON files, incrementally. |
+| `create-page SECTION [-t TITLE]` | Create a page from Markdown. |
+| `append PAGE` | Add Markdown below a page's existing content. |
+| `replace PAGE [-t TITLE]` | Replace a page's body (and optionally its title). |
+| `rename-page PAGE TITLE` | Change a page's title. |
+| `delete-page PAGE [--permanent]` | Delete a page (to the recycle bin by default). |
+| `create-section PARENT NAME [--group]` | Create a section or section group. |
+| `open REF` | Show a page/section/notebook in the OneNote window. |
+
+- `PAGE` / `SECTION` / `PARENT` take an ID or a path like
+  `Notebook/Group/Section/Page title` (case-insensitive). An ambiguous title is an
+  error that lists the matching IDs.
+- `SELECTOR` (for `scan`/`export`) is a glob: `"Work"`, `"Work/Projects/*"`, `"*/Journal"`.
+- Write commands read Markdown from `--text`, `--file FILE` or stdin, and print a
+  JSON line with the ID and path.
+
+### Export options
 
 ```text
-onenote-extract scan   [SELECTOR...] [-p/--pages] [--json] [--include-recycle-bin]
-onenote-extract export [SELECTOR...] -o DIR [-f md|txt|json] [--images] [--ocr]
-                       [--filter MODULE:FUNC]... [--no-front-matter]
-                       [--heading-offset N] [--force] [--prune] [--include-recycle-bin]
-onenote-extract page   PAGE_ID [-f md|txt|xml] [--ocr]
-onenote-extract search QUERY [--json]
+onenote-desktop export [SELECTOR…] -o DIR [-f md|txt|json] [--images] [--ocr]
+    [--filter MODULE:FUNC]... [--no-front-matter] [--heading-offset N]
+    [--force] [--prune] [--include-recycle-bin] [-v]
 ```
-
-`SELECTOR` is a case-insensitive glob over `Notebook/Section Group/Section` paths. A
-selector naming a notebook or section group includes everything beneath it. With no
-selector, everything is exported.
-
-Output layout:
 
 ```text
 DIR/
-  .onenote-extract.json            # manifest (used for incremental runs)
+  .onenote-desktop.json            # manifest: re-runs only fetch changed pages
   My Notebook/
     Projects/
       Website/
-        Launch checklist.md
-        Launch checklist.assets/   # with --images
-          image-1.png
+        Launch checklist.md        # YAML front matter + Markdown
+        Launch checklist.assets/   # images and attachments (--images)
 ```
 
-Markdown files start with YAML front matter (`title`, `onenote_id`, `section`,
-`created`, `modified`). That works with Obsidian, static-site generators and so on.
-Use `--no-front-matter` to omit it.
+Renamed and moved pages have their old file cleaned up. `--prune` also removes
+files for pages that are no longer in the selection.
 
-Tips:
+## Markdown ↔ OneNote
 
-- `onenote-extract page <id> -f xml` dumps the raw page XML. It's handy when a page
-  converts oddly. Page IDs are shown by `scan --json` and `search`.
-- Password-protected sections must be unlocked in OneNote first. Until they are,
-  they're reported as failed and the rest of the export continues.
-- For cloud notebooks, OneNote sometimes hasn't downloaded an image's data yet.
-  Those images are written as `*[image: alt text]*` placeholders and counted in
-  the summary. Open the page in OneNote, then re-run with `--force`.
+The reader and writer use the same Markdown dialect, so a page can be read,
+edited and written back.
 
-## Filters
+| Markdown | OneNote |
+| --- | --- |
+| `# Title` (first line) | Page title |
+| `##` … `######` | Heading 1 … Heading 5 (`--heading-offset` to change) |
+| `- item`, `1. item`, nested by indent | Bulleted / numbered lists |
+| `- [ ] task`, `- [x] task` | "To Do" tag, unchecked / checked |
+| `**bold**`, `*italic*`, `~~strike~~`, `[text](url)` | Inline formatting, hyperlinks |
+| `` `code` ``, fenced code blocks | Consolas text, one paragraph per line |
+| Pipe tables | Tables |
+| `> quote` | Italic paragraph |
+| `![alt](file.png)` | Embedded image (written from a local file; exported with `--images`) |
+| *(read only)* | Other tags as `[Tag name]`, image OCR text (`--ocr`), attachments |
 
-A filter is any function that takes an `ExtractedPage` and returns it, a modified
-copy, or `None` to drop the page:
+Not supported: ink drawings, audio/video, math equations, and text colour and
+highlighting. When reading, page layout is flattened: separate text containers are
+emitted top-to-bottom, then left-to-right.
+
+## Python library
+
+```python
+from onenote_desktop import Extractor, Exporter, Writer, filters
+
+ex = Extractor(filters=[filters.min_length(20)])
+
+# Browse and look things up
+for section in ex.hierarchy.iter_sections():
+    print(section.path, len(section.pages))
+page = ex.hierarchy.resolve_page("My Notebook/Inbox/Ideas")
+
+# Read
+for p in ex.extract_all(["My Notebook/Projects/*"],
+                        on_error=lambda pg, e: print("skip", pg.path, e)):
+    print(p.id, p.path, p.modified, p.content_hash)
+    p.markdown, p.text
+
+# Export to files, incrementally
+Exporter(ex, "out", images=True).export(["My Notebook"], prune=True)
+
+# Write
+w = Writer()
+inbox = ex.hierarchy.resolve_section("My Notebook/Inbox")
+new_id = w.create_page(inbox.id, "# Standup\n\n- [ ] Review PR\n- [x] Deploy")
+w.append(new_id, "## Notes\nAll green.")
+```
+
+### Filters
+
+A filter takes an `ExtractedPage` and returns it (possibly modified), or `None` to
+drop the page. You can use filters from Python or with `--filter`:
 
 ```python
 # my_filters.py
-from onenote_extractor import filters
+from onenote_desktop import filters
 
-# Built-ins are factories that return filters:
 strip_footer = filters.strip_trailing_lines(r"^Status:", r"^- \[[ x]\] Reviewed$")
 no_drafts = filters.skip_titles(r"^DRAFT\b")
 
-# Or write your own:
 def redact_emails(page):
     import re
     page.markdown = re.sub(r"\S+@\S+", "[email]", page.markdown)
@@ -118,65 +169,48 @@ def redact_emails(page):
 ```
 
 ```powershell
-onenote-extract export -o out --filter my_filters.py:strip_footer --filter my_filters.py:redact_emails
+onenote-desktop export -o out --filter my_filters.py:strip_footer --filter my_filters.py:redact_emails
 ```
 
-Built-ins in `onenote_extractor.filters`: `strip_trailing_lines`, `remove_lines`,
-`replace`, `skip_titles`, `min_length`, `max_level`. See
-[`examples/my_filters.py`](examples/my_filters.py) for more.
+Built-ins: `strip_trailing_lines`, `remove_lines`, `replace`, `skip_titles`,
+`min_length`, `max_level`. See [`examples/my_filters.py`](examples/my_filters.py).
 
-## Library
+## Troubleshooting
 
-```python
-from onenote_extractor import Extractor, Exporter, OneNoteClient, filters
-
-ex = Extractor(filters=[filters.min_length(20)], include_ocr=True)
-
-# Browse the hierarchy
-for section in ex.hierarchy.iter_sections():
-    print(section.path, len(section.pages))
-
-# Stream pages into your own pipeline (database, search index, LLM, ...)
-for page in ex.extract_all(["My Notebook/Projects/*"],
-                           on_error=lambda p, e: print("skip", p.path, e)):
-    print(page.id, page.path, page.modified, page.content_hash)
-    page.markdown, page.text  # converted content
-
-# Or write files, incrementally
-Exporter(ex, "out", images=True).export(["My Notebook"], prune=True)
-
-# Lower level: raw XML and the converter
-client = OneNoteClient()
-xml = client.page_xml(page_id)
-from onenote_extractor import convert_page
-print(convert_page(xml).markdown)
-```
-
-`Extractor` accepts any object implementing the small `PageSource` protocol
-(`hierarchy()`, `page_xml(id)`, `binary(page_id, callback_id)`). That makes it easy
-to test, or to feed in XML from somewhere else.
+| Symptom | Cause / fix |
+| --- | --- |
+| "Could not load the OneNote type library" | The OneNote desktop app isn't installed (the Store app doesn't count). |
+| `HRESULT 0x80042014` | The page or section no longer exists. Re-run `scan`. |
+| A section fails to export | It's password-protected. Unlock it in OneNote and re-run. |
+| `*[image: …]*` placeholders | OneNote hasn't downloaded that cloud image yet. Open the page in OneNote, then export with `--force`. |
+| First command is slow | OneNote is starting up; later commands are fast. |
 
 ## How it works
 
-OneNote exposes `OneNote.Application` as a COM server, but only through a
-vtable interface (`IApplication`). Late-bound `IDispatch` clients such as pywin32's
+OneNote exposes `OneNote.Application` as a COM server, but only through a vtable
+interface (`IApplication`). Late-bound `IDispatch` clients such as pywin32's
 `win32com.client.Dispatch` fail against it. This package loads the OneNote type
 library (`{0EA692EE-BB50-4E3C-AEF0-356D91732725}` v1.1) with
-[comtypes](https://github.com/enthought/comtypes) and uses `QueryInterface` to get
-early-bound access. From there:
+[comtypes](https://github.com/enthought/comtypes) and gets early-bound access with
+`QueryInterface`.
 
-1. `GetHierarchy(scope=pages)` returns notebooks, section groups, sections and pages as XML.
-2. `GetPageContent` returns each page as XML (2013 schema). The text sits in
-   `<one:T>` elements as HTML fragments.
-3. `GetBinaryPageContent` fetches images and attachments by their callback ID.
-4. `convert.py` walks the outline/paragraph (`OE`) tree and emits Markdown.
+- **Reading:** `GetHierarchy` returns the notebook tree as XML and `GetPageContent`
+  returns each page as XML (2013 schema), with text stored as HTML fragments in
+  `<one:T>` elements. `convert.py` turns this into Markdown.
+- **Writing:** `write.py` turns Markdown into page XML for `UpdatePageContent`.
+  A few details of OneNote's behavior shape it:
+  - Style and tag indexes resolve against the definitions *in the update document*,
+    so every write declares the styles it uses, copied from the page's own.
+  - `TagDef` elements must come before `QuickStyleDef` elements.
+  - Updating an outline by `objectID` replaces all its children. That's why
+    `append` adds a new outline positioned below the existing content instead.
+  - `<br>` inside a text run is dropped, so line breaks become separate paragraphs.
 
-## Limitations
+## Privacy
 
-- Ink drawings, audio/video recordings and math equations are not converted.
-- Page layout is flattened. Separate text containers on a page are emitted
-  top-to-bottom, then left-to-right.
-- Text colour and highlighting are dropped.
+Everything runs locally against your own OneNote. Nothing is sent anywhere.
+Exports contain your notes, so the provided `.gitignore` excludes common output
+folders. Keep exports out of public repos.
 
 ## Development
 
@@ -186,8 +220,8 @@ pip install -e ".[dev]"
 pytest
 ```
 
-The tests use hand-written XML fixtures and a fake client, so they run on any OS
-without OneNote installed.
+The tests use hand-written XML fixtures and fake clients (including a Markdown →
+OneNote XML → Markdown round trip), so they run on any OS without OneNote.
 
 ## License
 

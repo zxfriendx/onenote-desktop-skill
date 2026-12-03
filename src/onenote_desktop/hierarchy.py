@@ -169,6 +169,49 @@ class Hierarchy:
                 return page
         return None
 
+    # -- lookup by ID or path (used by the CLI / agents) -------------------------
+
+    def iter_containers(self) -> Iterator[Union[Notebook, SectionGroup]]:
+        def walk(c):
+            yield c
+            for g in c.groups:
+                if not g.is_recycle_bin:
+                    yield from walk(g)
+
+        for nb in self.notebooks:
+            yield from walk(nb)
+
+    def resolve_container(self, ref: str) -> Union[Notebook, SectionGroup]:
+        """A notebook or section group, by ID or ``Notebook/Group`` path."""
+        key = ref.strip("/").casefold()
+        for c in self.iter_containers():
+            if c.id == ref or c.path.casefold() == key:
+                return c
+        raise LookupError(f"No notebook or section group {ref!r}")
+
+    def resolve_section(self, ref: str) -> Section:
+        """A section, by ID or ``Notebook/[Group/]Section`` path."""
+        key = ref.strip("/").casefold()
+        for sec in self.iter_sections():
+            if sec.id == ref or sec.path.casefold() == key:
+                return sec
+        raise LookupError(f"No section {ref!r} (use `scan` to list section paths)")
+
+    def resolve_page(self, ref: str) -> Page:
+        """A page, by ID or ``Notebook/[Group/]Section/Page title`` path.
+        Raises LookupError if nothing matches or a title is ambiguous."""
+        page = self.find_page(ref)
+        if page is not None:
+            return page
+        key = ref.strip("/").casefold()
+        matches = [p for p in self.iter_pages() if p.path.casefold() == key]
+        if len(matches) == 1:
+            return matches[0]
+        if matches:
+            ids = ", ".join(p.id for p in matches)
+            raise LookupError(f"{len(matches)} pages are called {ref!r}; use an ID: {ids}")
+        raise LookupError(f"No page {ref!r} (use `scan --pages` or `search`)")
+
 
 # --------------------------------------------------------------------------- parsing
 

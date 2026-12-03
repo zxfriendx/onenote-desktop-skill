@@ -15,7 +15,7 @@ from .convert import Embedded
 from .extractor import ExtractedPage, Extractor
 from .hierarchy import Page
 
-MANIFEST_NAME = ".onenote-extract.json"
+MANIFEST_NAME = ".onenote-desktop.json"
 FORMATS = ("md", "txt", "json")
 
 _ILLEGAL = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
@@ -65,7 +65,7 @@ class ExportResult:
 class Exporter:
     """Write pages to ``out_dir`` as ``Notebook/Group/Section/Page.<ext>``.
 
-    A manifest (``.onenote-extract.json``) records each page's last-modified
+    A manifest (``.onenote-desktop.json``) records each page's last-modified
     time, so re-running only re-exports pages that changed in OneNote. Renamed or
     moved pages have their old file removed.
     """

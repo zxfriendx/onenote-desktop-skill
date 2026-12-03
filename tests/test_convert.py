@@ -1,6 +1,6 @@
 from conftest import PAGE
 
-from onenote_extractor import convert_page
+from onenote_desktop import convert_page
 
 
 def test_full_page_markdown():

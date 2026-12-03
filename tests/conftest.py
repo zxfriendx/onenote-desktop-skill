@@ -4,7 +4,7 @@ import base64
 
 import pytest
 
-from onenote_extractor.hierarchy import parse_hierarchy
+from onenote_desktop.hierarchy import parse_hierarchy
 
 NS = 'xmlns:one="http://schemas.microsoft.com/office/onenote/2013/onenote"'
 

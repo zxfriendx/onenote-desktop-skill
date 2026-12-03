@@ -1,4 +1,5 @@
-"""Thin wrapper over the OneNote desktop COM API (``OneNote.Application``).
+"""Thin wrapper over the OneNote desktop COM API (``OneNote.Application``), for
+both reading and writing.
 
 OneNote's COM server only exposes a vtable interface (``IApplication``); late-bound
 ``IDispatch`` clients such as ``win32com.client.Dispatch`` fail against it. We
@@ -26,6 +27,8 @@ HS_SELF, HS_CHILDREN, HS_NOTEBOOKS, HS_SECTIONS, HS_PAGES = 0, 1, 2, 3, 4
 XS_2013 = 2
 # PageInfo
 PI_BASIC, PI_BINARY_DATA = 0, 1
+# CreateFileType (OpenHierarchy)
+CFT_NONE, CFT_NOTEBOOK, CFT_FOLDER, CFT_SECTION = 0, 1, 2, 3
 
 
 class OneNoteError(RuntimeError):
@@ -139,6 +142,62 @@ class OneNoteClient:
         self.app.NavigateTo(
             bstrHierarchyObjectID=object_id, bstrObjectID="", fNewWindow=new_window
         )
+
+    # -- writing -----------------------------------------------------------------
+    # dateExpectedLastModified is passed as 0.0 ("don't check"): comtypes can't
+    # marshal the type library's datetime default.
+
+    def update_page_content(self, xml: str) -> None:
+        """Apply a page-changes XML document (``UpdatePageContent``).
+
+        Elements carrying an ``objectID`` update that object (replacing its
+        children); elements without one are added to the page."""
+        try:
+            self.app.UpdatePageContent(xml, 0.0, XS_2013, False)
+        except Exception as exc:
+            raise _com_error("UpdatePageContent", exc) from exc
+
+    def delete_page_content(self, page_id: str, object_id: str) -> None:
+        """Delete one object (outline, image, paragraph...) from a page."""
+        try:
+            self.app.DeletePageContent(page_id, object_id, 0.0, False)
+        except Exception as exc:
+            raise _com_error("DeletePageContent", exc) from exc
+
+    def create_new_page(self, section_id: str) -> str:
+        """Create an empty page at the end of a section and return its ID."""
+        try:
+            return self.app.CreateNewPage(bstrSectionID=section_id, npsNewPageStyle=0)
+        except Exception as exc:
+            raise _com_error("CreateNewPage", exc) from exc
+
+    def open_hierarchy(self, path: str, relative_to_id: str = "", create: int = CFT_NONE) -> str:
+        """Open (and optionally create) a notebook, section group or section.
+
+        ``path`` is a folder path for notebooks, ``Name.one`` for a section, or a
+        folder name for a section group (relative to ``relative_to_id``).
+        ``create`` is one of the ``CFT_*`` constants."""
+        try:
+            return self.app.OpenHierarchy(
+                bstrPath=path, bstrRelativeToObjectID=relative_to_id, cftIfNotExist=create
+            )
+        except Exception as exc:
+            raise _com_error(f"OpenHierarchy({path})", exc) from exc
+
+    def delete_hierarchy(self, object_id: str, permanent: bool = False) -> None:
+        """Delete a page, section or section group. Without ``permanent`` it goes
+        to the notebook's recycle bin."""
+        try:
+            self.app.DeleteHierarchy(object_id, 0.0, permanent)
+        except Exception as exc:
+            raise _com_error("DeleteHierarchy", exc) from exc
+
+    def close_notebook(self, notebook_id: str) -> None:
+        """Close a notebook in OneNote (files on disk are left untouched)."""
+        try:
+            self.app.CloseNotebook(notebook_id, False)
+        except Exception as exc:
+            raise _com_error("CloseNotebook", exc) from exc
 
 
 def connect() -> OneNoteClient:
