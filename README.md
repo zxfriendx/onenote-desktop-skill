@@ -106,7 +106,7 @@ files for pages that are no longer in the selection.
 
 - **Automatic backups.** Before every destructive write (`replace`, `delete-page`,
   `restore`, and the targeted edits), the page's full XML, including images and
-  ink, is saved to `%LOCALAPPDATA%\onenote-desktopackups` (override with
+  ink, is saved to `%LOCALAPPDATA%\onenote-desktop\backups` (override with
   `ONENOTE_DESKTOP_BACKUP_DIR`). The command's JSON output includes the backup ID.
 - **Undo** with `restore <backup-id>`, or `restore "<page>" --latest`. If the page
   was deleted, it is recreated in its original section (or `--to SECTION`).
