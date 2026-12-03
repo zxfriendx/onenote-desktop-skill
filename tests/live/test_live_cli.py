@@ -33,3 +33,19 @@ def test_cli_write_backup_restore(capsys, section, read_md):
 
     run(capsys, "restore", page, "--latest")
     assert "original text" in read_md(created["id"])
+
+
+def test_cli_targeted_edits(capsys, section, read_md):
+    sec_path = section[1]
+    made = run(capsys, "create-page", sec_path, "--text",
+               "# Todo\n\n## Today\n\n- [ ] email Sam\n- [ ] buy milk\n\n## Later\n\nsomeday")
+    page = f"{sec_path}/Todo"
+    res = run(capsys, "check", page, "milk")
+    assert res["checked"] == ["buy milk"] and res["backup"]
+    run(capsys, "edit", page, "email Sam", "--text", "email Sam about **Q3**")
+    run(capsys, "insert", page, "--after-heading", "Today", "--text", "- [ ] call mom")
+    run(capsys, "edit", page, "someday", "--delete")
+    md = read_md(made["id"])
+    assert "- [ ] email Sam about **Q3**\n- [x] buy milk\n- [ ] call mom" in md
+    assert "someday" not in md
+    assert main(["check", page, "nothing like this"]) == 2  # clean error, exit 2

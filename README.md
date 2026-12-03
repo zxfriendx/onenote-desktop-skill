@@ -67,6 +67,9 @@ pip install git+https://github.com/zxfriendx/onenote-desktop-skill
 | `create-page SECTION [-t TITLE]` | Create a page from Markdown. |
 | `append PAGE` | Add Markdown below a page's existing content. |
 | `replace PAGE [-t TITLE]` | Replace a page's body (and optionally its title). |
+| `check PAGE MATCH [--uncheck]` | Tick or untick a to-do by its text. |
+| `edit PAGE MATCH --text NEW` / `--delete` | Change or delete one paragraph; everything else is untouched. |
+| `insert PAGE --after-heading H` / `--after MATCH` | Insert Markdown at the end of a heading's section, or after a paragraph. |
 | `rename-page PAGE TITLE` | Change a page's title. |
 | `delete-page PAGE [--permanent]` | Delete a page (to the recycle bin by default). |
 | `create-section PARENT NAME [--group]` | Create a section or section group. |
@@ -101,6 +104,15 @@ DIR/
 
 Renamed and moved pages have their old file cleaned up. `--prune` also removes
 files for pages that are no longer in the selection.
+
+### Targeted edits
+
+`check`, `edit` and `insert` find a paragraph by text (a case-insensitive substring,
+or `--regex`). If several paragraphs match, the command fails and lists them, unless
+you pass `--all`. Only the matched paragraph changes: images, ink and other
+content keep their identity. Under the hood, OneNote replaces every child of an
+outline you update, so the tool fetches the page, edits the paragraph in memory,
+and resends the outline with all its existing objects.
 
 ## Safety: backups and dry runs
 

@@ -19,7 +19,7 @@ running against real OneNote, without touching anyone's real notebooks.
 - `--dry-run` on write commands prints what would change without writing.
 - Done when: replace → restore gives back the original page, images included (live test).
 
-## 2. Targeted edits ☐
+## 2. Targeted edits ☑
 *"Tick that task" or "fix this line" shouldn't need a full `replace`.*
 - `check` / `uncheck` a to-do by matching text.
 - `edit` replaces the text of one paragraph matched by text (or regex).

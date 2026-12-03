@@ -58,6 +58,10 @@ onenote-desktop create-page "Work/Inbox" --text "# Title`n`nBody with **bold** a
 onenote-desktop create-page "Work/Inbox" --file notes.md        # '# Title' line -> page title
 onenote-desktop append "Work/Inbox/Title" --text "## Update`n- new item"
 onenote-desktop replace "Work/Inbox/Title" --file revised.md    # replaces the whole body
+onenote-desktop check "Work/Inbox/Title" "buy milk"              # tick a to-do (--uncheck to undo)
+onenote-desktop edit "Work/Inbox/Title" "old wording" --text "new **wording**"
+onenote-desktop edit "Work/Inbox/Title" "obsolete line" --delete
+onenote-desktop insert "Work/Inbox/Title" --after-heading "Next steps" --text "- [ ] follow up"
 onenote-desktop rename-page "Work/Inbox/Title" "Better title"
 onenote-desktop create-section "Work" "New section"             # --group for a section group
 onenote-desktop delete-page "Work/Inbox/Old page"               # goes to the recycle bin
@@ -82,9 +86,12 @@ paragraphs, nested `-` / `1.` lists, `- [ ]` / `- [x]` to-do tags, **bold**,
 
 1. **Locate before writing.** Confirm the target section or page exists with
    `scan`/`search`. Never guess a path.
-2. **Prefer `append` to `replace`.** `append` never touches existing content; it
-   adds a new block below it. `replace` deletes the page's existing content
-   (including images and ink) before writing.
+2. **Make the smallest change.** To change one thing, use `check`, `edit` or
+   `insert`, which leave everything else on the page untouched. To add content, use
+   `append`. Use `replace` only for a full rewrite: it deletes the page's existing
+   content, including images and ink, before writing. If a match is ambiguous, the
+   command lists the candidates. Pick a more specific match from that list rather
+   than adding `--all`, unless every match really should change.
 3. **Ask the user first** before `replace`, `delete-page` or `--permanent`, and
    before writing to many pages. Say exactly which pages will change. When unsure
    what a command will do, run it with `--dry-run` first.

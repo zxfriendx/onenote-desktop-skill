@@ -285,6 +285,45 @@ def cmd_create_section(args) -> int:
     return ctx.finish({"id": new_id, "path": f"{parent.path}/{args.name}"})
 
 
+def _edit_error(fn):
+    try:
+        return fn()
+    except LookupError as exc:  # EditError: no / ambiguous match
+        raise OneNoteError(str(exc)) from None
+
+
+def cmd_check(args) -> int:
+    ctx = _WriteContext(args)
+    page = _page(ctx.real, args.page)
+    hits = _edit_error(lambda: ctx.writer.check(
+        page.id, args.match, completed=not args.uncheck, regex=args.regex,
+        all_matches=args.all))
+    return ctx.finish({"id": page.id, "path": page.path,
+                       "checked" if not args.uncheck else "unchecked": hits})
+
+
+def cmd_edit(args) -> int:
+    ctx = _WriteContext(args)
+    page = _page(ctx.real, args.page)
+    if not args.delete and args.text is None:
+        raise OneNoteError("pass --text NEW or --delete")
+    hits = _edit_error(lambda: ctx.writer.edit_paragraph(
+        page.id, args.match, args.text, delete=args.delete, regex=args.regex,
+        all_matches=args.all))
+    return ctx.finish({"id": page.id, "path": page.path,
+                       "deleted" if args.delete else "edited": hits})
+
+
+def cmd_insert(args) -> int:
+    ctx = _WriteContext(args)
+    page = _page(ctx.real, args.page)
+    md, base = _read_markdown(args)
+    anchor = _edit_error(lambda: ctx.writer.insert(
+        page.id, md, after_heading=args.after_heading, after=args.after,
+        regex=args.regex, base_dir=base))
+    return ctx.finish({"id": page.id, "path": page.path, "inserted_after": anchor})
+
+
 def cmd_backups(args) -> int:
     store = BackupStore()
     page_id = _page(OneNoteClient(), args.page).id if args.page else None
@@ -438,6 +477,37 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--group", action="store_true", help="create a section group instead")
     write_flags(p, backup=False)
     p.set_defaults(func=cmd_create_section)
+
+    match_help = "text to find (case-insensitive substring; regex with --regex)"
+
+    p = sub.add_parser("check", help="Tick (or --uncheck) a to-do by its text")
+    p.add_argument("page", help=page_help)
+    p.add_argument("match", help=match_help)
+    p.add_argument("--uncheck", action="store_true")
+    p.add_argument("--regex", action="store_true")
+    p.add_argument("--all", action="store_true", help="change every match, not just one")
+    write_flags(p)
+    p.set_defaults(func=cmd_check)
+
+    p = sub.add_parser("edit", help="Change (or --delete) one paragraph, leaving the rest")
+    p.add_argument("page", help=page_help)
+    p.add_argument("match", help=match_help)
+    p.add_argument("--text", help="new text (inline Markdown); bullets/to-do tags are kept")
+    p.add_argument("--delete", action="store_true", help="delete the paragraph instead")
+    p.add_argument("--regex", action="store_true")
+    p.add_argument("--all", action="store_true")
+    write_flags(p)
+    p.set_defaults(func=cmd_edit)
+
+    p = sub.add_parser("insert", help="Insert Markdown under a heading or after a paragraph")
+    p.add_argument("page", help=page_help)
+    where = p.add_mutually_exclusive_group(required=True)
+    where.add_argument("--after-heading", metavar="HEADING",
+                       help="insert at the end of this heading's section")
+    where.add_argument("--after", metavar="MATCH", help="insert right after this paragraph")
+    p.add_argument("--regex", action="store_true")
+    content_args(p)
+    p.set_defaults(func=cmd_insert)
 
     p = sub.add_parser("backups", help="List automatic page backups (newest first)")
     p.add_argument("page", nargs="?", help="only backups of this page")

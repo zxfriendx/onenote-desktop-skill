@@ -31,6 +31,7 @@ from typing import Dict, List, Optional, Tuple, Union
 
 from .backup import Backup, BackupStore, restore_xml
 from .client import CFT_FOLDER, CFT_SECTION, OneNoteClient
+from .edit import PageEditor, parse_oes, split_defs
 from .hierarchy import NS, _N, _local
 
 NSD = f'xmlns:one="{NS}"'
@@ -108,19 +109,33 @@ class _Styles:
     already defines a style, its definition is copied so the page's look is kept.
     """
 
-    def __init__(self, page: Optional[ET.Element] = None):
+    def __init__(self, page: Optional[ET.Element] = None, extend: bool = False):
+        """
+        :param extend: the update will resend the page's own definitions unchanged
+            (needed when existing objects are resent, as in targeted edits). Existing
+            styles then keep their indexes, and new ones get indexes after them.
+        """
         self.existing_qs: Dict[str, ET.Element] = {}
         self.existing_todo: Optional[ET.Element] = None
+        self.extend = extend
+        used_qs, used_tags = [-1], [-1]
         if page is not None:
             for q in page.findall(_N + "QuickStyleDef"):
                 self.existing_qs.setdefault(q.get("name", ""), q)
+                used_qs.append(int(q.get("index", "0")))
             for t in page.findall(_N + "TagDef"):
                 if t.get("symbol") == "3" and self.existing_todo is None:
                     self.existing_todo = t
+                used_tags.append(int(t.get("index", "0")))
         self.qs: Dict[str, str] = {}
         self.defs_qs: List[str] = []
         self.todo_index: Optional[str] = None
         self.defs_tags: List[str] = []
+        self._next_qs, self._next_tag = max(used_qs) + 1, max(used_tags) + 1
+        if extend:
+            self.qs = {name: el.get("index", "") for name, el in self.existing_qs.items()}
+            if self.existing_todo is not None:
+                self.todo_index = self.existing_todo.get("index")
 
     @staticmethod
     def _copy(el: ET.Element, index: str) -> str:
@@ -131,7 +146,11 @@ class _Styles:
 
     def quick_style(self, name: str) -> str:
         if name not in self.qs:
-            idx = str(len(self.qs))
+            if self.extend:
+                idx = str(self._next_qs)
+                self._next_qs += 1
+            else:
+                idx = str(len(self.qs))
             self.qs[name] = idx
             if name in self.existing_qs:
                 self.defs_qs.append(self._copy(self.existing_qs[name], idx))
@@ -148,12 +167,13 @@ class _Styles:
 
     def todo(self) -> str:
         if self.todo_index is None:
-            self.todo_index = "0"
+            idx = str(self._next_tag) if self.extend else "0"
+            self.todo_index = idx
             if self.existing_todo is not None:
-                self.defs_tags.append(self._copy(self.existing_todo, "0"))
+                self.defs_tags.append(self._copy(self.existing_todo, idx))
             else:
                 self.defs_tags.append(
-                    '<one:TagDef index="0" type="0" symbol="3" fontColor="automatic" '
+                    f'<one:TagDef index="{idx}" type="0" symbol="3" fontColor="automatic" '
                     'highlightColor="none" name="To Do"/>'
                 )
         return self.todo_index
@@ -504,6 +524,62 @@ class Writer:
         outline = self._outline_xml(markdown, styles, base_dir)
         title_xml = self._title_xml(page, title) if title else ""
         self._send(page_id, styles.defs_xml(), title_xml, outline)
+
+    # -- targeted edits --------------------------------------------------------
+
+    def _editor(self, page_id: str) -> PageEditor:
+        return PageEditor(self.client.page_xml(page_id, include_binary=True))
+
+    def _commit(self, page_id: str, editor: PageEditor, reason: str, defs: str = "") -> None:
+        if not editor.changed:
+            return
+        self._backup(page_id, reason)
+        parts = split_defs(defs)
+        self.client.update_page_content(editor.update_xml(parts["tags"], parts["qs"]))
+
+    def check(self, page_id: str, match: str, completed: bool = True, *,
+              regex: bool = False, all_matches: bool = False) -> List[str]:
+        """Tick (or untick) the to-do(s) whose text matches. Returns their text."""
+        ed = self._editor(page_id)
+        hits = ed.find(match, regex=regex, todo=True, all_matches=all_matches)
+        for p in hits:
+            ed.set_todo(p, completed)
+        self._commit(page_id, ed, "check" if completed else "uncheck")
+        return [p.text for p in hits]
+
+    def edit_paragraph(self, page_id: str, match: str, new_text: Optional[str] = None, *,
+                       delete: bool = False, regex: bool = False,
+                       all_matches: bool = False) -> List[str]:
+        """Replace the text of the matching paragraph(s) with inline Markdown
+        ``new_text`` (keeping bullets, to-do tags and style), or delete them."""
+        if not delete and new_text is None:
+            raise ValueError("pass new_text or delete=True")
+        ed = self._editor(page_id)
+        hits = ed.find(match, regex=regex, all_matches=all_matches)
+        for p in hits:
+            if delete:
+                ed.delete(p)
+            else:
+                ed.set_text(p, inline_to_html(" ".join(new_text.split("\n")).strip()))
+        self._commit(page_id, ed, "delete paragraph" if delete else "edit")
+        return [p.text for p in hits]
+
+    def insert(self, page_id: str, markdown: str, *, after_heading: Optional[str] = None,
+               after: Optional[str] = None, regex: bool = False, base_dir: str = ".") -> str:
+        """Insert Markdown under a heading (at the end of its section) or right
+        after a matching paragraph. Returns the anchor's text."""
+        if bool(after_heading) == bool(after):
+            raise ValueError("pass exactly one of after_heading / after")
+        ed = self._editor(page_id)
+        anchor = ed.find(after_heading or after, regex=regex, heading=bool(after_heading))[0]
+        styles = _Styles(ed.root, extend=True)
+        oes = MarkdownToOneNote(styles, self.heading_offset, base_dir).convert(
+            _strip_front_matter(markdown))
+        if not oes:
+            return anchor.text
+        ed.insert_after(anchor, parse_oes(oes), whole_section=bool(after_heading))
+        self._commit(page_id, ed, "insert", styles.defs_xml())
+        return anchor.text
 
     def set_title(self, page_id: str, title: str) -> None:
         page = self._page(page_id)
