@@ -27,6 +27,8 @@ dependencies = ["comtypes>=1.2; sys_platform == 'win32'"]
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]
+# MCP server (onenote-desktop mcp). The MCP SDK 2.x needs Python 3.10+.
+mcp = ["mcp>=2,<3; python_version >= '3.10'"]
 
 [project.urls]
 Homepage = "https://github.com/zxfriendx/onenote-desktop-skill"

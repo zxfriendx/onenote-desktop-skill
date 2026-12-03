@@ -6,10 +6,11 @@ no Microsoft Graph, no Azure app registration and no sign-in: if OneNote on your
 can open a notebook, this can read and write it. That covers local notebooks and
 OneDrive/SharePoint notebooks synced in the app.
 
-Three ways to use it:
+Four ways to use it:
 
 - **A skill for AI agents.** [`SKILL.md`](SKILL.md) teaches Claude Code (or any
   agent that supports Agent Skills) to search, read, export and write your notes safely.
+- **An MCP server** (`onenote-desktop mcp`) for Claude Desktop and other MCP clients.
 - **A CLI**, `onenote-desktop`: scan, search, read, export, create, append, replace…
 - **A Python library**: `Extractor`, `Exporter` and `Writer`, with pluggable filters.
 
@@ -50,6 +51,34 @@ budget?"* or *"add these action items to my Meetings page in OneNote"*. Before
 anything destructive, the skill tells the agent to confirm the target and ask you
 first. It prefers appending to overwriting, and deleted pages go to OneNote's recycle bin.
 
+### As an MCP server (Claude Desktop, other MCP clients)
+
+```powershell
+pip install "onenote-desktop-skill[mcp] @ git+https://github.com/zxfriendx/onenote-desktop-skill"
+```
+
+Claude Desktop: add this to `%APPDATA%\Claude\claude_desktop_config.json`, then
+restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "onenote": { "command": "onenote-desktop", "args": ["mcp"] }
+  }
+}
+```
+
+If `onenote-desktop` isn't on your PATH, use the full path to `python.exe` as the
+`command`, with `"args": ["-m", "onenote_desktop", "mcp"]`. For Claude Code:
+`claude mcp add onenote -- onenote-desktop mcp`.
+
+The server exposes 16 tools (`onenote_search`, `onenote_read_page`,
+`onenote_todos`, `onenote_recent`, `onenote_create_page`, `onenote_append`,
+`onenote_insert`, `onenote_check_todo`, `onenote_edit_paragraph`,
+`onenote_replace_page`, `onenote_delete_page`, `onenote_restore`, and more). Each
+tool is marked read-only or destructive, so clients can ask before changes. The
+MCP SDK needs Python 3.10+.
+
 ### As a CLI / library
 
 ```powershell
@@ -76,6 +105,7 @@ pip install git+https://github.com/zxfriendx/onenote-desktop-skill
 | `delete-page PAGE [--permanent]` | Delete a page (to the recycle bin by default). |
 | `create-section PARENT NAME [--group]` | Create a section or section group. |
 | `open REF` | Show a page/section/notebook in the OneNote window. |
+| `mcp` | Run as an MCP server on stdio (needs the `[mcp]` extra). |
 | `backups [PAGE] [--json]` | List automatic page backups, newest first. |
 | `restore BACKUP [--latest] [--to SECTION]` | Put a page back from a backup (images included). |
 

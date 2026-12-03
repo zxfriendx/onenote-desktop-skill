@@ -34,7 +34,7 @@ running against real OneNote, without touching anyone's real notebooks.
   also works on `export`.
 - Done when: unit tests cover parsing; live test finds tasks created in the test notebook.
 
-## 4. MCP server ☐
+## 4. MCP server ☑
 *The skill needs a shell; Claude Desktop and other MCP clients don't have one.*
 - `onenote-desktop mcp` runs a stdio MCP server (optional `[mcp]` extra) exposing
   search, read, list, to-dos, recent, create/append/edit, with destructive tools

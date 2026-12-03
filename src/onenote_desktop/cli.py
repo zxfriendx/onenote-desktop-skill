@@ -404,6 +404,13 @@ def cmd_restore(args) -> int:
     return ctx.finish({"id": page_id, "restored_from": backup.id})
 
 
+def cmd_mcp(args) -> int:
+    from .mcp_server import run_stdio
+
+    run_stdio()
+    return 0
+
+
 def cmd_open(args) -> int:
     client = OneNoteClient()
     h = client.hierarchy()
@@ -592,6 +599,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="restore as a new page in this section instead of in place")
     write_flags(p, backup=False)
     p.set_defaults(func=cmd_restore)
+
+    p = sub.add_parser("mcp", help="Run as an MCP server on stdio (needs the [mcp] extra)")
+    p.set_defaults(func=cmd_mcp)
 
     p = sub.add_parser("open", help="Show a page, section or notebook in the OneNote window")
     p.add_argument("ref", help="ID or path")
