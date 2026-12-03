@@ -63,7 +63,7 @@ class _Client:
     def page_xml(self, page_id, include_binary=False):
         return PAGE
 
-    def update_page_content(self, xml):
+    def update_page_content(self, xml, expected_modified=None):
         self.sent.append(xml)
 
     def hierarchy(self):

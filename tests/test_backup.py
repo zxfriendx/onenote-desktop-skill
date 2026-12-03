@@ -73,3 +73,16 @@ def test_dry_run_client_records_writes():
     dry.delete_hierarchy("P")
     assert [a["action"] for a in dry.actions] == ["create_page", "update_page", "delete"]
     assert dry.page_xml(new).startswith("<one:Page")  # fake pages are readable
+
+
+def test_ole_date_and_conflict_mapping():
+    from onenote_desktop.client import ConflictError, _com_error, ole_date
+
+    assert ole_date(None) == 0.0
+    assert ole_date("1899-12-31T00:00:00.000Z") == 1.0
+    assert abs(ole_date("2026-12-03T12:00:00.000Z") - 46359.5) < 1e-9
+
+    class E(Exception):
+        hresult = -2147213296  # 0x80042010
+
+    assert isinstance(_com_error("UpdatePageContent", E()), ConflictError)

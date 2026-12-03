@@ -19,6 +19,7 @@ from . import __version__
 from .backup import BackupStore
 from .client import OneNoteClient, OneNoteError
 from .convert import convert_page
+from .edit import page_version
 from .extractor import Extractor
 from .query import find_todos, parse_since, recent_pages
 from .write import Writer
@@ -32,6 +33,8 @@ Tools for the user's OneNote desktop notebooks on this PC.
   onenote_replace_page rewrites everything (images included).
 - Ask the user before replace/delete. Destructive tools return a backup ID that
   onenote_restore can undo.
+- To edit a page you read earlier, read it with with_version=true and pass that
+  version as expect_version: the edit is refused if the user changed the page meanwhile.
 - Content is Markdown: ## headings, - lists, - [ ] to-dos, **bold**, tables, code.
 """
 
@@ -146,13 +149,21 @@ def build_server(worker: Optional[_ComWorker] = None):
         return _json(await worker.run(go))
 
     @server.tool(annotations=READ)
-    async def onenote_read_page(page: str, plain_text: bool = False) -> str:
+    async def onenote_read_page(page: str, plain_text: bool = False,
+                                with_version: bool = False) -> str:
         """Read one page as Markdown (or plain text). page is a path
-        "Notebook/[Group/]Section/Page title" or a page ID."""
+        "Notebook/[Group/]Section/Page title" or a page ID. with_version returns
+        JSON including the page's version: pass it as expect_version to a later
+        edit so the edit is refused if the page changed in between."""
         def go(c):
             p = resolve_page(c, page)
-            conv = convert_page(c.page_xml(p.id))
-            return conv.text if plain_text else conv.markdown
+            xml = c.page_xml(p.id)
+            conv = convert_page(xml)
+            body = conv.text if plain_text else conv.markdown
+            if with_version:
+                return _json({"id": p.id, "path": p.path, "version": page_version(xml),
+                              "content": body})
+            return body
         return await worker.run(go)
 
     @server.tool(annotations=READ)
@@ -212,11 +223,11 @@ def build_server(worker: Optional[_ComWorker] = None):
         return await worker.run(go)
 
     @server.tool(annotations=ADD)
-    async def onenote_append(page: str, markdown: str) -> str:
+    async def onenote_append(page: str, markdown: str, expect_version: str = "") -> str:
         """Add Markdown below everything on a page. Existing content is untouched."""
         def go(c):
             p = resolve_page(c, page)
-            Writer(c).append(p.id, markdown)
+            Writer(c).append(p.id, markdown, expect_version=expect_version or None)
             return _json({"id": p.id, "path": p.path, "appended": True})
         return await worker.run(go)
 
@@ -235,52 +246,56 @@ def build_server(worker: Optional[_ComWorker] = None):
 
     @server.tool(annotations=CHANGE)
     async def onenote_insert(page: str, markdown: str, after_heading: str = "",
-                             after: str = "") -> str:
+                             after: str = "", expect_version: str = "") -> str:
         """Insert Markdown at the end of a heading's section (after_heading) or
         right after a paragraph containing the text `after`. Nothing else changes."""
         def go(c):
             p = resolve_page(c, page)
             w = Writer(c)
             anchor = w.insert(p.id, markdown, after_heading=after_heading or None,
-                              after=after or None)
+                              after=after or None, expect_version=expect_version or None)
             return done(w, {"id": p.id, "path": p.path, "inserted_after": anchor})
         return await worker.run(go)
 
     @server.tool(annotations=CHANGE)
     async def onenote_check_todo(page: str, match: str, completed: bool = True,
-                                 all_matches: bool = False) -> str:
+                                 all_matches: bool = False, expect_version: str = "") -> str:
         """Tick (or untick, completed=false) the to-do whose text contains `match`.
         Fails listing candidates if several match, unless all_matches."""
         def go(c):
             p = resolve_page(c, page)
             w = Writer(c)
-            hits = w.check(p.id, match, completed, all_matches=all_matches)
+            hits = w.check(p.id, match, completed, all_matches=all_matches,
+                           expect_version=expect_version or None)
             return done(w, {"id": p.id, "path": p.path, "changed": hits,
                             "completed": completed})
         return await worker.run(go)
 
     @server.tool(annotations=CHANGE)
     async def onenote_edit_paragraph(page: str, match: str, new_text: str = "",
-                                     delete: bool = False, all_matches: bool = False) -> str:
+                                     delete: bool = False, all_matches: bool = False,
+                                     expect_version: str = "") -> str:
         """Replace the text of the paragraph containing `match` with new_text
         (inline Markdown; bullets and to-do boxes are kept), or delete it."""
         def go(c):
             p = resolve_page(c, page)
             w = Writer(c)
             hits = w.edit_paragraph(p.id, match, None if delete else new_text,
-                                    delete=delete, all_matches=all_matches)
+                                    delete=delete, all_matches=all_matches,
+                                    expect_version=expect_version or None)
             return done(w, {"id": p.id, "path": p.path,
                             "deleted" if delete else "edited": hits})
         return await worker.run(go)
 
     @server.tool(annotations=CHANGE)
-    async def onenote_replace_page(page: str, markdown: str, title: str = "") -> str:
+    async def onenote_replace_page(page: str, markdown: str, title: str = "",
+                                   expect_version: str = "") -> str:
         """DESTRUCTIVE: replace a page's whole body (images and ink included) with
         Markdown. Ask the user first. A backup is taken; onenote_restore undoes it."""
         def go(c):
             p = resolve_page(c, page)
             w = Writer(c)
-            w.replace(p.id, markdown, title or None)
+            w.replace(p.id, markdown, title or None, expect_version=expect_version or None)
             return done(w, {"id": p.id, "path": p.path, "replaced": True})
         return await worker.run(go)
 

@@ -13,6 +13,7 @@ and ``comtypes``. The Microsoft Store "OneNote for Windows 10" app has no COM AP
 from __future__ import annotations
 
 import base64
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional, Protocol
 
 from .hierarchy import Hierarchy, parse_hierarchy
@@ -35,6 +36,24 @@ class OneNoteError(RuntimeError):
     """Raised when OneNote cannot be reached or a COM call fails."""
 
 
+class ConflictError(OneNoteError):
+    """The page changed in OneNote after it was read, so the write was refused."""
+
+
+HR_PAGE_CHANGED = 0x80042010  # dateExpectedLastModified didn't match
+
+
+def ole_date(iso: Optional[str]) -> float:
+    """OneNote's ``lastModifiedTime`` (ISO, UTC) as the OLE DATE its write methods
+    expect for optimistic concurrency; 0.0 means "don't check"."""
+    if not iso:
+        return 0.0
+    dt = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return (dt - datetime(1899, 12, 30)) / timedelta(days=1)
+
+
 class PageSource(Protocol):
     """What the extractor needs from a backend. Implemented by :class:`OneNoteClient`;
     tests and alternative backends can supply their own."""
@@ -48,6 +67,10 @@ class PageSource(Protocol):
 
 def _com_error(action: str, exc: Exception) -> OneNoteError:
     hresult = getattr(exc, "hresult", None)
+    if isinstance(hresult, int) and hresult & 0xFFFFFFFF == HR_PAGE_CHANGED:
+        return ConflictError(
+            f"{action} refused: the page was changed in OneNote after it was read. "
+            "Read it again and retry.")
     code = f" (HRESULT 0x{hresult & 0xFFFFFFFF:08X})" if isinstance(hresult, int) else ""
     return OneNoteError(f"{action} failed{code}: {exc}")
 
@@ -157,20 +180,23 @@ class OneNoteClient:
     # dateExpectedLastModified is passed as 0.0 ("don't check"): comtypes can't
     # marshal the type library's datetime default.
 
-    def update_page_content(self, xml: str) -> None:
+    def update_page_content(self, xml: str, expected_modified: Optional[str] = None) -> None:
         """Apply a page-changes XML document (``UpdatePageContent``).
 
         Elements carrying an ``objectID`` update that object (replacing its
-        children); elements without one are added to the page."""
+        children); elements without one are added to the page. With
+        ``expected_modified`` (the page's ``lastModifiedTime`` when it was read),
+        OneNote refuses the write if the page changed since: :class:`ConflictError`."""
         try:
-            self.app.UpdatePageContent(xml, 0.0, XS_2013, False)
+            self.app.UpdatePageContent(xml, ole_date(expected_modified), XS_2013, False)
         except Exception as exc:
             raise _com_error("UpdatePageContent", exc) from exc
 
-    def delete_page_content(self, page_id: str, object_id: str) -> None:
+    def delete_page_content(self, page_id: str, object_id: str,
+                            expected_modified: Optional[str] = None) -> None:
         """Delete one object (outline, image, paragraph...) from a page."""
         try:
-            self.app.DeletePageContent(page_id, object_id, 0.0, False)
+            self.app.DeletePageContent(page_id, object_id, ole_date(expected_modified), False)
         except Exception as exc:
             raise _com_error("DeletePageContent", exc) from exc
 
@@ -194,11 +220,12 @@ class OneNoteClient:
         except Exception as exc:
             raise _com_error(f"OpenHierarchy({path})", exc) from exc
 
-    def delete_hierarchy(self, object_id: str, permanent: bool = False) -> None:
+    def delete_hierarchy(self, object_id: str, permanent: bool = False,
+                         expected_modified: Optional[str] = None) -> None:
         """Delete a page, section or section group. Without ``permanent`` it goes
         to the notebook's recycle bin."""
         try:
-            self.app.DeleteHierarchy(object_id, 0.0, permanent)
+            self.app.DeleteHierarchy(object_id, ole_date(expected_modified), permanent)
         except Exception as exc:
             raise _com_error("DeleteHierarchy", exc) from exc
 

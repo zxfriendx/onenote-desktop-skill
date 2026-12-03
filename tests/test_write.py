@@ -90,11 +90,11 @@ class FakeWriteClient:
     def page_xml(self, page_id, include_binary=False):
         return self.page
 
-    def update_page_content(self, xml):
+    def update_page_content(self, xml, expected_modified=None):
         ET.fromstring(xml)
         self.updates.append(xml)
 
-    def delete_page_content(self, page_id, object_id):
+    def delete_page_content(self, page_id, object_id, expected_modified=None):
         self.deleted.append(object_id)
 
     def create_new_page(self, section_id):

@@ -31,8 +31,8 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple, Union
 
 from .backup import Backup, BackupStore, restore_xml
-from .client import CFT_FOLDER, CFT_SECTION, OneNoteClient
-from .edit import PageEditor, parse_oes, split_defs
+from .client import CFT_FOLDER, CFT_SECTION, ConflictError, OneNoteClient
+from .edit import PageEditor, page_version, parse_oes, split_defs
 from .hierarchy import NS, _N, _local
 
 NSD = f'xmlns:one="{NS}"'
@@ -447,11 +447,28 @@ class Writer:
         self.last_backup = self.backups.save(self.client, page_id, reason) if self.backups else None
         return self.last_backup
 
-    def _clear_body(self, page_id: str) -> None:
+    def _clear_body(self, page_id: str, expected: Optional[str] = None) -> Optional[str]:
+        """Delete the page's content objects. ``expected`` (concurrency check) is
+        used for the first deletion only; returns it if nothing was deleted."""
         for el in list(self._page(page_id)):
             if _local(el.tag) in ("Outline", "Image", "InsertedFile", "MediaFile", "InkDrawing") \
                     and el.get("objectID"):
-                self.client.delete_page_content(page_id, el.get("objectID"))
+                self.client.delete_page_content(page_id, el.get("objectID"),
+                                                expected_modified=expected)
+                expected = None
+        return expected
+
+    @staticmethod
+    def _expected(page: ET.Element, expect_version: Optional[str]) -> Optional[str]:
+        """Concurrency checks before a write. If the caller passes the
+        ``expect_version`` they read earlier (:func:`page_version`) and the page has
+        changed since, raise :class:`ConflictError`. Returns the page-level time
+        from this read, which OneNote itself checks on the write."""
+        if expect_version and page_version(page) != expect_version:
+            raise ConflictError(
+                "The page was changed after you read it (version "
+                f"{expect_version} -> {page_version(page)}). Read it again and retry.")
+        return page.get("lastModifiedTime") or None
 
     def _page(self, page_id: str) -> ET.Element:
         return ET.fromstring(self.client.page_xml(page_id))
@@ -467,11 +484,13 @@ class Writer:
         oid = f' objectID="{oe.get("objectID")}"' if oe is not None and oe.get("objectID") else ""
         return f"<one:Title><one:OE{oid}><one:T>{_cdata(inline_to_html(title))}</one:T></one:OE></one:Title>"
 
-    def _send(self, page_id: str, defs: str, title: str, outline: str) -> None:
+    def _send(self, page_id: str, defs: str, title: str, outline: str,
+              expected: Optional[str] = None) -> None:
         if not (defs or title or outline):
             return
         self.client.update_page_content(
-            f'<one:Page {NSD} ID="{_attr(page_id)}">{defs}{title}{outline}</one:Page>'
+            f'<one:Page {NSD} ID="{_attr(page_id)}">{defs}{title}{outline}</one:Page>',
+            expected_modified=expected,
         )
 
     # -- pages -----------------------------------------------------------------
@@ -491,10 +510,17 @@ class Writer:
         self._send(page_id, styles.defs_xml(), title_xml, outline)
         return page_id
 
-    def append(self, page_id: str, markdown: str, base_dir: str = ".") -> None:
+    def append(self, page_id: str, markdown: str, base_dir: str = ".",
+               expect_version: Optional[str] = None) -> None:
         """Add Markdown content below everything already on the page. Existing
-        content is not modified."""
+        content is not modified.
+
+        ``expect_version`` (here and on the other editing methods): the page's
+        :func:`~onenote_desktop.edit.page_version` from when you read it. If the page
+        changed since, the write is refused with
+        :class:`~onenote_desktop.client.ConflictError` instead of overwriting the change."""
         page = self._page(page_id)
+        expected = self._expected(page, expect_version)
         bottom, left = 0.0, 36.0
         found = False
         for el in page:
@@ -512,48 +538,55 @@ class Writer:
         position = f'<one:Position x="{left}" y="{bottom + 14.0 if found else 86.0}" z="0"/>'
         styles = _Styles(page)
         outline = self._outline_xml(_strip_front_matter(markdown), styles, base_dir, position)
-        self._send(page_id, styles.defs_xml(), "", outline)
+        self._send(page_id, styles.defs_xml(), "", outline, expected)
 
     def replace(self, page_id: str, markdown: str, title: Optional[str] = None,
-                base_dir: str = ".") -> None:
+                base_dir: str = ".", expect_version: Optional[str] = None) -> None:
         """Replace the page body (all outlines, images and files on it) with
         ``markdown``. A leading ``# Heading`` / ``title`` also replaces the title."""
         markdown = _strip_front_matter(markdown)
         if title is None:
             title, markdown = _split_title(markdown)
+        expected = self._expected(self._page(page_id), expect_version)
         self._backup(page_id, "replace")
-        self._clear_body(page_id)
+        expected = self._clear_body(page_id, expected)
         page = self._page(page_id)
         styles = _Styles(page)
         outline = self._outline_xml(markdown, styles, base_dir)
         title_xml = self._title_xml(page, title) if title else ""
-        self._send(page_id, styles.defs_xml(), title_xml, outline)
+        self._send(page_id, styles.defs_xml(), title_xml, outline, expected)
 
     # -- targeted edits --------------------------------------------------------
 
     def _editor(self, page_id: str) -> PageEditor:
         return PageEditor(self.client.page_xml(page_id, include_binary=True))
 
-    def _commit(self, page_id: str, editor: PageEditor, reason: str, defs: str = "") -> None:
+    def _commit(self, page_id: str, editor: PageEditor, reason: str, defs: str = "",
+                expect_version: Optional[str] = None) -> None:
         if not editor.changed:
             return
+        expected = self._expected(editor.root, expect_version)
         self._backup(page_id, reason)
         parts = split_defs(defs)
-        self.client.update_page_content(editor.update_xml(parts["tags"], parts["qs"]))
+        self.client.update_page_content(editor.update_xml(parts["tags"], parts["qs"]),
+                                        expected_modified=expected)
 
     def check(self, page_id: str, match: str, completed: bool = True, *,
-              regex: bool = False, all_matches: bool = False) -> List[str]:
+              regex: bool = False, all_matches: bool = False,
+              expect_version: Optional[str] = None) -> List[str]:
         """Tick (or untick) the to-do(s) whose text matches. Returns their text."""
         ed = self._editor(page_id)
         hits = ed.find(match, regex=regex, todo=True, all_matches=all_matches)
         for p in hits:
             ed.set_todo(p, completed)
-        self._commit(page_id, ed, "check" if completed else "uncheck")
+        self._commit(page_id, ed, "check" if completed else "uncheck",
+                     expect_version=expect_version)
         return [p.text for p in hits]
 
     def edit_paragraph(self, page_id: str, match: str, new_text: Optional[str] = None, *,
                        delete: bool = False, regex: bool = False,
-                       all_matches: bool = False) -> List[str]:
+                       all_matches: bool = False,
+                       expect_version: Optional[str] = None) -> List[str]:
         """Replace the text of the matching paragraph(s) with inline Markdown
         ``new_text`` (keeping bullets, to-do tags and style), or delete them."""
         if not delete and new_text is None:
@@ -565,11 +598,13 @@ class Writer:
                 ed.delete(p)
             else:
                 ed.set_text(p, inline_to_html(" ".join(new_text.split("\n")).strip()))
-        self._commit(page_id, ed, "delete paragraph" if delete else "edit")
+        self._commit(page_id, ed, "delete paragraph" if delete else "edit",
+                     expect_version=expect_version)
         return [p.text for p in hits]
 
     def insert(self, page_id: str, markdown: str, *, after_heading: Optional[str] = None,
-               after: Optional[str] = None, regex: bool = False, base_dir: str = ".") -> str:
+               after: Optional[str] = None, regex: bool = False, base_dir: str = ".",
+               expect_version: Optional[str] = None) -> str:
         """Insert Markdown under a heading (at the end of its section) or right
         after a matching paragraph. Returns the anchor's text."""
         if bool(after_heading) == bool(after):
@@ -582,17 +617,20 @@ class Writer:
         if not oes:
             return anchor.text
         ed.insert_after(anchor, parse_oes(oes), whole_section=bool(after_heading))
-        self._commit(page_id, ed, "insert", styles.defs_xml())
+        self._commit(page_id, ed, "insert", styles.defs_xml(), expect_version)
         return anchor.text
 
-    def set_title(self, page_id: str, title: str) -> None:
+    def set_title(self, page_id: str, title: str, expect_version: Optional[str] = None) -> None:
         page = self._page(page_id)
-        self._send(page_id, "", self._title_xml(page, title), "")
+        self._send(page_id, "", self._title_xml(page, title), "",
+                   self._expected(page, expect_version))
 
-    def delete_page(self, page_id: str, permanent: bool = False) -> None:
+    def delete_page(self, page_id: str, permanent: bool = False,
+                    expect_version: Optional[str] = None) -> None:
         """Delete a page (to the notebook recycle bin unless ``permanent``)."""
+        expected = self._expected(self._page(page_id), expect_version)
         self._backup(page_id, "delete")
-        self.client.delete_hierarchy(page_id, permanent)
+        self.client.delete_hierarchy(page_id, permanent, expected_modified=expected)
 
     def restore(self, backup: Union[str, Backup], to_section: Optional[str] = None,
                 store: Optional[BackupStore] = None) -> str:
@@ -607,8 +645,9 @@ class Writer:
         existing = None if to_section else self.client.hierarchy().find_page(b.page_id)
         if existing is not None and not existing.in_recycle_bin:
             page_id = b.page_id
+            expected = self._expected(self._page(page_id), None)
             self._backup(page_id, "before restore")
-            self._clear_body(page_id)
+            self._clear_body(page_id, expected)
         else:
             section = to_section or b.section_id
             if not section:

@@ -188,6 +188,22 @@ class PageEditor:
         return ET.tostring(page, encoding="unicode")
 
 
+def page_version(page: "ET.Element | str") -> str:
+    """A fingerprint of a page's content state: every object's ID and
+    last-modified time, plus the page's own. Adding, editing or deleting anything
+    changes it. (OneNote's page-level lastModifiedTime alone is not enough: it
+    doesn't change when content is written through the API.)"""
+    import hashlib
+
+    root = ET.fromstring(page) if isinstance(page, str) else page
+    parts = [root.get("lastModifiedTime", "")]
+    for el in root.iter():
+        oid = el.get("objectID")
+        if oid:
+            parts.append(f"{oid}@{el.get('lastModifiedTime', '')}")
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
+
+
 def parse_oes(oes_xml: str) -> List[ET.Element]:
     wrapper = ET.fromstring(f'<one:OEChildren xmlns:one="{NS}">{oes_xml}</one:OEChildren>')
     return list(wrapper)

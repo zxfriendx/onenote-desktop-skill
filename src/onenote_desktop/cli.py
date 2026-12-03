@@ -18,6 +18,7 @@ from .export import FORMATS, Exporter
 from .extractor import Extractor, PageFilter
 from .hierarchy import Hierarchy
 from .backup import BackupStore, DryRunClient
+from .edit import page_version
 from .query import find_todos, parse_onenote_time, parse_since, recent_pages
 from .write import Writer
 
@@ -158,6 +159,11 @@ def cmd_page(args) -> int:
         print(xml)
         return 0
     conv = convert_page(xml, include_ocr=args.ocr, heading_offset=args.heading_offset)
+    if args.format == "json":
+        _emit({"id": page.id, "path": page.path, "title": conv.title,
+               "modified": page.modified, "version": page_version(xml),
+               "markdown": conv.markdown})
+        return 0
     print(conv.markdown if args.format == "md" else conv.text)
     return 0
 
@@ -302,7 +308,7 @@ def cmd_append(args) -> int:
     ctx = _WriteContext(args)
     page = _page(ctx.real, args.page)
     md, base = _read_markdown(args)
-    ctx.writer.append(page.id, md, base)
+    ctx.writer.append(page.id, md, base, expect_version=args.expect_version)
     return ctx.finish({"id": page.id, "path": page.path, "appended": True})
 
 
@@ -310,21 +316,23 @@ def cmd_replace(args) -> int:
     ctx = _WriteContext(args)
     page = _page(ctx.real, args.page)
     md, base = _read_markdown(args)
-    ctx.writer.replace(page.id, md, args.title, base)
+    ctx.writer.replace(page.id, md, args.title, base,
+                       expect_version=args.expect_version)
     return ctx.finish({"id": page.id, "path": page.path, "replaced": True})
 
 
 def cmd_rename_page(args) -> int:
     ctx = _WriteContext(args)
     page = _page(ctx.real, args.page)
-    ctx.writer.set_title(page.id, args.title)
+    ctx.writer.set_title(page.id, args.title, expect_version=args.expect_version)
     return ctx.finish({"id": page.id, "title": args.title})
 
 
 def cmd_delete_page(args) -> int:
     ctx = _WriteContext(args)
     page = _page(ctx.real, args.page)
-    ctx.writer.delete_page(page.id, permanent=args.permanent)
+    ctx.writer.delete_page(page.id, permanent=args.permanent,
+                           expect_version=args.expect_version)
     return ctx.finish({"id": page.id, "path": page.path, "deleted": True,
                        "recycle_bin": not args.permanent})
 
@@ -349,7 +357,7 @@ def cmd_check(args) -> int:
     page = _page(ctx.real, args.page)
     hits = _edit_error(lambda: ctx.writer.check(
         page.id, args.match, completed=not args.uncheck, regex=args.regex,
-        all_matches=args.all))
+        all_matches=args.all, expect_version=args.expect_version))
     return ctx.finish({"id": page.id, "path": page.path,
                        "checked" if not args.uncheck else "unchecked": hits})
 
@@ -361,7 +369,7 @@ def cmd_edit(args) -> int:
         raise OneNoteError("pass --text NEW or --delete")
     hits = _edit_error(lambda: ctx.writer.edit_paragraph(
         page.id, args.match, args.text, delete=args.delete, regex=args.regex,
-        all_matches=args.all))
+        all_matches=args.all, expect_version=args.expect_version))
     return ctx.finish({"id": page.id, "path": page.path,
                        "deleted" if args.delete else "edited": hits})
 
@@ -372,7 +380,7 @@ def cmd_insert(args) -> int:
     md, base = _read_markdown(args)
     anchor = _edit_error(lambda: ctx.writer.insert(
         page.id, md, after_heading=args.after_heading, after=args.after,
-        regex=args.regex, base_dir=base))
+        regex=args.regex, base_dir=base, expect_version=args.expect_version))
     return ctx.finish({"id": page.id, "path": page.path, "inserted_after": anchor})
 
 
@@ -591,7 +599,8 @@ def build_parser() -> argparse.ArgumentParser:
     page_help = 'page ID, or "Notebook/[Group/]Section/Page title"'
     p = sub.add_parser("page", help="Print one page as Markdown, text or raw XML")
     p.add_argument("page", help=page_help)
-    p.add_argument("-f", "--format", choices=("md", "txt", "xml"), default="md")
+    p.add_argument("-f", "--format", choices=("md", "txt", "xml", "json"), default="md",
+                   help="json adds id, path and the page version for --expect-version")
     p.add_argument("--ocr", action="store_true")
     p.add_argument("--heading-offset", type=int, default=1)
     p.set_defaults(func=cmd_page)
@@ -619,15 +628,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     # -- writing ---------------------------------------------------------------
 
-    def write_flags(p, backup=True):
+    def write_flags(p, backup=True, version=False):
         p.add_argument("--dry-run", action="store_true",
                        help="show what would change (JSON) without writing anything")
+        if version:
+            p.add_argument("--expect-version", metavar="V",
+                           help="refuse the write if the page changed since you read "
+                                "version V (from `page -f json`)")
         if backup:
             p.add_argument("--no-backup", action="store_true",
                            help="skip the automatic backup of the page before changing it")
 
-    def content_args(p):
-        write_flags(p)
+    def content_args(p, version=False):
+        write_flags(p, version=version)
         g = p.add_mutually_exclusive_group()
         g.add_argument("--text", help="Markdown content")
         g.add_argument("--file", help="Markdown file ('-' or omitted: read stdin)")
@@ -642,25 +655,25 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("append", help="Append Markdown below a page's existing content")
     p.add_argument("page", help=page_help)
-    content_args(p)
+    content_args(p, version=True)
     p.set_defaults(func=cmd_append)
 
     p = sub.add_parser("replace", help="Replace a page's body (and title) with Markdown")
     p.add_argument("page", help=page_help)
     p.add_argument("-t", "--title")
-    content_args(p)
+    content_args(p, version=True)
     p.set_defaults(func=cmd_replace)
 
     p = sub.add_parser("rename-page", help="Change a page's title")
     p.add_argument("page", help=page_help)
     p.add_argument("title")
-    write_flags(p, backup=False)
+    write_flags(p, backup=False, version=True)
     p.set_defaults(func=cmd_rename_page)
 
     p = sub.add_parser("delete-page", help="Delete a page (to the recycle bin)")
     p.add_argument("page", help=page_help)
     p.add_argument("--permanent", action="store_true", help="skip the recycle bin")
-    write_flags(p)
+    write_flags(p, version=True)
     p.set_defaults(func=cmd_delete_page)
 
     p = sub.add_parser("create-section", help="Create a section (or --group) in a notebook/group")
@@ -678,7 +691,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--uncheck", action="store_true")
     p.add_argument("--regex", action="store_true")
     p.add_argument("--all", action="store_true", help="change every match, not just one")
-    write_flags(p)
+    write_flags(p, version=True)
     p.set_defaults(func=cmd_check)
 
     p = sub.add_parser("edit", help="Change (or --delete) one paragraph, leaving the rest")
@@ -688,7 +701,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--delete", action="store_true", help="delete the paragraph instead")
     p.add_argument("--regex", action="store_true")
     p.add_argument("--all", action="store_true")
-    write_flags(p)
+    write_flags(p, version=True)
     p.set_defaults(func=cmd_edit)
 
     p = sub.add_parser("insert", help="Insert Markdown under a heading or after a paragraph")
@@ -698,7 +711,7 @@ def build_parser() -> argparse.ArgumentParser:
                        help="insert at the end of this heading's section")
     where.add_argument("--after", metavar="MATCH", help="insert right after this paragraph")
     p.add_argument("--regex", action="store_true")
-    content_args(p)
+    content_args(p, version=True)
     p.set_defaults(func=cmd_insert)
 
     p = sub.add_parser("import", help="Create pages from Markdown files (inverse of export)")

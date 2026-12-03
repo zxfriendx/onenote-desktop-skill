@@ -112,10 +112,15 @@ paragraphs, nested `-` / `1.` lists, `- [ ]` / `- [x]` to-do tags, **bold**,
    what a command will do, run it with `--dry-run` first.
 4. **Mention the backup.** Destructive commands print a `backup` ID. Tell the user
    the change can be undone with `restore <id>`, and run that if they ask to undo.
-5. **Read before you edit.** To edit a page, `page` it, change the Markdown, and
+5. **Guard edits you planned earlier.** If time passes between reading a page and
+   editing it (for example, you showed the user a summary first), read it with
+   `page <page> -f json` and pass its `version` as `--expect-version`. If the user
+   changed the page meanwhile, the command fails with "changed after you read it".
+   Re-read the page and redo the edit rather than forcing it.
+6. **Read before you edit.** To edit a page, `page` it, change the Markdown, and
    `replace` it, but only after confirming with the user. Text-only round trips
    are faithful; images, ink, attachments and colours on that page would be lost.
-6. Report the page path and ID from the JSON output, so the user can find the
+7. Report the page path and ID from the JSON output, so the user can find the
    page (or run `open`).
 
 ## Troubleshooting

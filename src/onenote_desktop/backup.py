@@ -186,13 +186,14 @@ class DryRunClient:
         self._fake += 1
         return f"{{dry-run-{kind}-{self._fake}}}"
 
-    def update_page_content(self, xml: str) -> None:
+    def update_page_content(self, xml: str, expected_modified: Optional[str] = None) -> None:
         root = ET.fromstring(xml)
         added = [_local(e.tag) for e in root if _local(e.tag) not in ("TagDef", "QuickStyleDef")]
         self.actions.append({"action": "update_page", "page_id": root.get("ID"),
                              "elements": added, "bytes": len(xml)})
 
-    def delete_page_content(self, page_id: str, object_id: str) -> None:
+    def delete_page_content(self, page_id: str, object_id: str,
+                            expected_modified: Optional[str] = None) -> None:
         self.actions.append({"action": "delete_object", "page_id": page_id,
                              "object_id": object_id})
 
@@ -212,7 +213,8 @@ class DryRunClient:
                              "parent_id": relative_to_id, "id": new_id})
         return new_id
 
-    def delete_hierarchy(self, object_id: str, permanent: bool = False) -> None:
+    def delete_hierarchy(self, object_id: str, permanent: bool = False,
+                         expected_modified: Optional[str] = None) -> None:
         self.actions.append({"action": "delete", "id": object_id, "permanent": permanent})
 
     def update_hierarchy(self, xml: str) -> None:

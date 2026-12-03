@@ -77,3 +77,21 @@ def test_cli_structure_commands(capsys, section, notebook):
     assert dry["dry_run"] and dry["actions"][-1]["action"] == "delete"
     gone = run(capsys, "delete-section", "LiveTestNotebook/Moved here")
     assert gone["pages"] == 1 and len(gone["backups"]) == 1
+
+
+def test_cli_expect_version(capsys, section, read_md):
+    import time
+
+    sec_path = section[1]
+    run(capsys, "create-page", sec_path, "--text", "# Versioned\n\n- [ ] a task")
+    page = f"{sec_path}/Versioned"
+    info = run(capsys, "page", page, "-f", "json")
+    assert info["version"] and info["markdown"].startswith("# Versioned")
+    time.sleep(1.1)
+    run(capsys, "append", page, "--text", "changed meanwhile")
+    assert main(["check", page, "a task", "--expect-version", info["version"]]) == 2
+    err = capsys.readouterr().err
+    assert "changed after you read it" in err
+    fresh = run(capsys, "page", page, "-f", "json")["version"]
+    run(capsys, "check", page, "a task", "--expect-version", fresh)
+    assert "- [x] a task" in read_md(info["id"])

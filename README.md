@@ -195,6 +195,12 @@ and resends the outline with all its existing objects.
 - **`--dry-run`** on any write command prints the operations it *would* perform,
   as JSON, without changing anything.
 - Backups are never deleted automatically. Use `--no-backup` to skip one.
+- **No lost edits.** `page -f json` returns the page's `version`. Pass it to a
+  later write with `--expect-version V`, and if the page changed in between (for
+  example, you typed in OneNote while an agent was working), the write is refused
+  instead of overwriting your change. OneNote's page-level timestamp isn't enough
+  for this because it doesn't change on API writes, so the version fingerprints
+  every object's ID and modified time.
 
 ## Markdown ↔ OneNote
 

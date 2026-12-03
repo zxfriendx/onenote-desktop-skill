@@ -70,12 +70,18 @@ running against real OneNote, without touching anyone's real notebooks.
   `rename-section`, `delete-section` (recycle bin, backed up), `sync`.
 - Done when: live tests cover each.
 
-## 9. Don't overwrite concurrent edits ☐
+## 9. Don't overwrite concurrent edits ☑
 *An agent's read-modify-write must not clobber what you just typed in OneNote.*
-- Read-modify-write operations pass the page's last-modified time to OneNote, which
-  rejects the write if the page changed in between; surfaced as a clear error.
-- `--expect-modified` for scripted use.
-- Done when: a live test edits the page between read and write and the write is refused.
+- Finding: OneNote's page-level `lastModifiedTime` does **not** change on API
+  writes (checked for 75 s), so it can't detect those changes. Paragraph-level
+  times do change.
+- `page_version()` fingerprints every object's ID and modified time; `page -f json`
+  and `onenote_read_page(with_version=true)` expose it, and `--expect-version` /
+  `expect_version` refuse a write if the page changed (ConflictError, exit 2).
+- Every write also passes the page-level time from its own read to OneNote's
+  native check (`0x80042010`), which covers edits in the OneNote window.
+- Done: a live test changes the page between read and write, and all five editing
+  operations are refused with content intact.
 
 ## 10. Public-repo polish ☐
 - CHANGELOG, CONTRIBUTING, issue/PR templates, version bump, tagged GitHub release.
