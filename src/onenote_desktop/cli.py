@@ -18,6 +18,7 @@ from .export import FORMATS, Exporter
 from .extractor import Extractor, PageFilter
 from .hierarchy import Hierarchy
 from .backup import BackupStore, DryRunClient
+from .query import find_todos, parse_onenote_time, parse_since, recent_pages
 from .write import Writer
 
 
@@ -129,7 +130,7 @@ def cmd_export(args) -> int:
     )
     print(f"Exporting to {Path(args.output).resolve()}")
     res = exporter.export(args.selectors, include_recycle_bin=args.include_recycle_bin,
-                          prune=args.prune)
+                          prune=args.prune, since=_since(args.since))
     print(f"\n{len(res.written)} written, {len(res.unchanged)} unchanged, "
           f"{len(res.skipped)} skipped, {len(res.removed)} removed, {len(res.failed)} failed")
     if res.missing_embeds:
@@ -174,6 +175,56 @@ def cmd_search(args) -> int:
         for p in pages:
             print(f"{p.path}\n    {p.id}")
         print(f"\n{len(pages)} page(s)")
+    return 0
+
+
+# --------------------------------------------------------------------------- todos / recent
+
+
+def _since(value: Optional[str]):
+    if not value:
+        return None
+    try:
+        return parse_since(value)
+    except ValueError as exc:
+        raise OneNoteError(str(exc)) from None
+
+
+def cmd_todos(args) -> int:
+    client = OneNoteClient()
+    extractor = Extractor(client)
+    pages = extractor.select(args.selectors, since=_since(args.since))
+    errors = []
+    todos = list(find_todos(client, pages, include_completed=args.all,
+                            on_error=lambda p, e: errors.append((p.path, str(e)))))
+    if args.json:
+        print(json.dumps([t.to_dict() for t in todos], indent=2, ensure_ascii=False))
+    else:
+        current = None
+        for t in todos:
+            if t.page_path != current:
+                current = t.page_path
+                print(f"\n{current}")
+            print(f"  [{'x' if t.completed else ' '}] {t.text}")
+        print(f"\n{len(todos)} to-do(s) on {len({t.page_id for t in todos})} page(s), "
+              f"{len(pages)} page(s) scanned")
+    for path, err in errors:
+        print(f"skipped {path}: {err}", file=sys.stderr)
+    return 0
+
+
+def cmd_recent(args) -> int:
+    since = _since(args.since)
+    pages = recent_pages(OneNoteClient().hierarchy(), since, args.selectors)[: args.limit]
+    if args.json:
+        print(json.dumps([{"id": p.id, "title": p.name, "path": p.path,
+                           "modified": p.modified, "created": p.created} for p in pages],
+                         indent=2, ensure_ascii=False))
+    else:
+        for p in pages:
+            local = parse_onenote_time(p.modified).astimezone().strftime("%Y-%m-%d %H:%M")
+            print(f"{local}  {p.path}")
+        print(f"\n{len(pages)} page(s) modified since {since.astimezone():%Y-%m-%d %H:%M}")
     return 0
 
 
@@ -406,6 +457,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--filter", action="append", default=[], metavar="MODULE:FUNC",
                    help="page filter to apply; repeatable (see README)")
     p.add_argument("--force", action="store_true", help="re-export unchanged pages")
+    p.add_argument("--since", metavar="WHEN",
+                   help="only pages modified since WHEN (7d, 12h, today, 2026-11-01)")
     p.add_argument("--prune", action="store_true",
                    help="delete exported files for pages no longer in the selection")
     p.add_argument("--include-recycle-bin", action="store_true")
@@ -424,6 +477,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("query")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_search)
+
+    p = sub.add_parser("todos", help="List open to-dos across notebooks")
+    p.add_argument("selectors", nargs="*", help=sel_help)
+    p.add_argument("--all", action="store_true", help="include completed to-dos")
+    p.add_argument("--since", metavar="WHEN",
+                   help="only scan pages modified since WHEN (faster): 7d, today...")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_todos)
+
+    p = sub.add_parser("recent", help="List recently modified pages, newest first")
+    p.add_argument("selectors", nargs="*", help=sel_help)
+    p.add_argument("--since", metavar="WHEN", default="7d",
+                   help="7d (default), 12h, 2w, today, yesterday, or a date")
+    p.add_argument("-n", "--limit", type=int, default=50)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_recent)
 
     # -- writing ---------------------------------------------------------------
 

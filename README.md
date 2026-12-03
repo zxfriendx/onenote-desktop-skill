@@ -63,6 +63,8 @@ pip install git+https://github.com/zxfriendx/onenote-desktop-skill
 | `scan [SELECTOR…] [-p] [--json]` | Show notebooks, section groups, sections (and pages with `-p`). |
 | `search QUERY [--json]` | Full-text search using OneNote's own index. |
 | `page PAGE [-f md\|txt\|xml]` | Print one page. |
+| `todos [SELECTOR…] [--all] [--since WHEN]` | Open (or all) to-dos across notebooks, grouped by page. |
+| `recent [SELECTOR…] [--since WHEN]` | Recently modified pages, newest first (default: last 7 days). |
 | `export [SELECTOR…] -o DIR` | Export pages to Markdown, text or JSON files, incrementally. |
 | `create-page SECTION [-t TITLE]` | Create a page from Markdown. |
 | `append PAGE` | Add Markdown below a page's existing content. |
@@ -81,6 +83,7 @@ pip install git+https://github.com/zxfriendx/onenote-desktop-skill
   `Notebook/Group/Section/Page title` (case-insensitive). An ambiguous title is an
   error that lists the matching IDs.
 - `SELECTOR` (for `scan`/`export`) is a glob: `"Work"`, `"Work/Projects/*"`, `"*/Journal"`.
+- `WHEN` is `30m`, `12h`, `7d`, `2w`, `today`, `yesterday` or a date such as `2026-11-01`.
 - Write commands read Markdown from `--text`, `--file FILE` or stdin, and print a
   JSON line with the ID and path.
 
@@ -89,7 +92,7 @@ pip install git+https://github.com/zxfriendx/onenote-desktop-skill
 ```text
 onenote-desktop export [SELECTOR…] -o DIR [-f md|txt|json] [--images] [--ocr]
     [--filter MODULE:FUNC]... [--no-front-matter] [--heading-offset N]
-    [--force] [--prune] [--include-recycle-bin] [-v]
+    [--force] [--prune] [--since WHEN] [--include-recycle-bin] [-v]
 ```
 
 ```text

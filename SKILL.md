@@ -40,6 +40,9 @@ onenote-desktop scan "Work" -p             # ...with page titles, limited to a n
 onenote-desktop scan --json                # full tree with IDs and timestamps
 onenote-desktop search "quarterly budget" --json    # OneNote's own full-text index
 onenote-desktop page "Work/Meetings/Weekly sync"    # page as Markdown
+onenote-desktop todos --json                        # open to-dos everywhere (--all: done too)
+onenote-desktop todos "Work" --since 14d            # faster: only recently changed pages
+onenote-desktop recent --since 7d                   # what changed lately (12h, today, 2026-11-01)
 onenote-desktop page <ID> -f txt           # plain text; -f xml for raw OneNote XML
 onenote-desktop export "Work/Projects" -o <dir> --images   # bulk export to .md files
 ```

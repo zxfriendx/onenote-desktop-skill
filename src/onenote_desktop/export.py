@@ -7,6 +7,7 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import quote
@@ -14,6 +15,7 @@ from urllib.parse import quote
 from .convert import Embedded
 from .extractor import ExtractedPage, Extractor
 from .hierarchy import Page
+from .query import modified_since
 
 MANIFEST_NAME = ".onenote-desktop.json"
 FORMATS = ("md", "txt", "json")
@@ -201,16 +203,21 @@ class Exporter:
         *,
         include_recycle_bin: bool = False,
         prune: bool = False,
+        since: Optional[datetime] = None,
     ) -> ExportResult:
         """Export the selected pages. With ``prune``, files for pages that are no
-        longer in the selection (deleted, or moved out of it) are removed."""
+        longer in the selection (deleted, or moved out of it) are removed. With
+        ``since``, only pages modified since then are (re)exported; pruning still
+        considers the whole selection."""
         result = ExportResult()
-        pages = self.extractor.select(selectors, include_recycle_bin)
+        all_pages = self.extractor.select(selectors, include_recycle_bin)
+        seen = {p.id for p in all_pages}
         used: Dict[str, str] = {}
-        seen = set()
+        for page in all_pages:  # reserve paths so file names stay stable
+            self._rel_path(page, used)
+        pages = all_pages if since is None else [p for p in all_pages if modified_since(p, since)]
 
         for page in pages:
-            seen.add(page.id)
             rel = self._rel_path(page, used)
             entry = self.manifest.get(page.id)
             target = self.out / rel

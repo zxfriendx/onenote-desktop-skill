@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import hashlib
+from datetime import datetime
 from dataclasses import dataclass, field
 from typing import Callable, Iterable, Iterator, List, Optional, Sequence
 
 from .client import PageSource, default_client
 from .convert import ConvertedPage, EmbedHandler, Embedded, convert_page
 from .hierarchy import Hierarchy, Page
+from .query import modified_since
 
 
 @dataclass
@@ -105,15 +107,20 @@ class Extractor:
         self._hierarchy = None
 
     def select(
-        self, selectors: Optional[Iterable[str]] = None, include_recycle_bin: bool = False
+        self, selectors: Optional[Iterable[str]] = None, include_recycle_bin: bool = False,
+        since: Optional[datetime] = None,
     ) -> List[Page]:
-        """Pages in sections matching the glob ``selectors`` (all pages if None)."""
+        """Pages in sections matching the glob ``selectors`` (all pages if None),
+        optionally only those modified at or after ``since``."""
         selectors = list(selectors or [])
         if not selectors:
-            return list(self.hierarchy.iter_pages(include_recycle_bin))
-        pages: List[Page] = []
-        for sec in self.hierarchy.find_sections(selectors, include_recycle_bin):
-            pages.extend(sec.iter_pages(include_recycle_bin))
+            pages = list(self.hierarchy.iter_pages(include_recycle_bin))
+        else:
+            pages = []
+            for sec in self.hierarchy.find_sections(selectors, include_recycle_bin):
+                pages.extend(sec.iter_pages(include_recycle_bin))
+        if since is not None:
+            pages = [p for p in pages if modified_since(p, since)]
         return pages
 
     def extract(

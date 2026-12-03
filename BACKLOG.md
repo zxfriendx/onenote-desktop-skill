@@ -27,7 +27,7 @@ running against real OneNote, without touching anyone's real notebooks.
 - Edits touch only the matched objects, so images and ink elsewhere survive.
 - Done when: live tests show untouched objects keep their objectIDs.
 
-## 3. To-dos and recent changes ☐
+## 3. To-dos and recent changes ☑
 *The most common questions: "what's still open?" and "what did I write this week?"*
 - `todos [SELECTOR] [--all] [--json]` lists unchecked (or all) to-dos with page paths.
 - `recent [--since 7d|DATE] [SELECTOR]` lists recently modified pages; `--since`

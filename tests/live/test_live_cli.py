@@ -49,3 +49,14 @@ def test_cli_targeted_edits(capsys, section, read_md):
     assert "- [ ] email Sam about **Q3**\n- [x] buy milk\n- [ ] call mom" in md
     assert "someday" not in md
     assert main(["check", page, "nothing like this"]) == 2  # clean error, exit 2
+
+
+def test_cli_todos_and_recent(capsys, section):
+    sec_path = section[1]
+    run(capsys, "create-page", sec_path, "--text", "# Tasks\n\n- [ ] open one\n- [x] done one")
+    todos = json.loads(run(capsys, "todos", sec_path, "--json"))
+    assert [t["text"] for t in todos] == ["open one"]
+    todos = json.loads(run(capsys, "todos", sec_path, "--all", "--json"))
+    assert {t["text"] for t in todos} == {"open one", "done one"}
+    recent = json.loads(run(capsys, "recent", sec_path, "--since", "1h", "--json"))
+    assert [p["title"] for p in recent] == ["Tasks"]
