@@ -313,6 +313,22 @@ library (`{0EA692EE-BB50-4E3C-AEF0-356D91732725}` v1.1) with
   - Moving a page between sections with `UpdateHierarchy` crashes OneNote, so
     `move-page` copies the page from a backup and then deletes the original.
 
+## Compatibility
+
+| | Status |
+| --- | --- |
+| OneNote for Microsoft 365, 64-bit (16.0.20625), Windows 11, English | Fully tested, including the live suite |
+| Python 3.9 and 3.13 on Windows; 3.10 and 3.13 on Linux (converter only) | Unit tests in CI |
+| OneNote 2016 (MSI), 32-bit Office, non-English Office | **Untested.** Expected to work; please report results |
+| "OneNote for Windows 10" (Store app), OneNote on Mac/web | Not supported (no COM API) |
+
+The code doesn't depend on UI language: to-dos are recognised by their tag symbol
+and the recycle bin by attributes. One limitation: when a page doesn't define a
+to-do tag yet, a new one is created with the English name "To Do" (it still shows
+as a normal checkbox). If something misbehaves on your setup, please open an issue
+with the output of `onenote-desktop doctor`, which includes the OneNote version
+and whether it's a 32- or 64-bit build.
+
 ## Privacy
 
 Everything runs locally against your own OneNote. Nothing is sent anywhere.

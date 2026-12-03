@@ -53,6 +53,18 @@ def _file_version(path: str) -> Optional[str]:
         return None
 
 
+def pe_bitness(path: str) -> Optional[str]:
+    """'64-bit' / '32-bit' from an executable's PE header."""
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(4096)
+        off = int.from_bytes(head[0x3C:0x40], "little")
+        machine = int.from_bytes(head[off + 4:off + 6], "little")
+        return {0x8664: "64-bit", 0x14C: "32-bit", 0xAA64: "ARM64"}.get(machine)
+    except (OSError, ValueError):
+        return None
+
+
 def onenote_exe() -> Optional[str]:
     """Path of ONENOTE.EXE from the App Paths registration, if installed."""
     try:
@@ -87,7 +99,9 @@ def run_checks(connect: bool = True) -> List[Check]:
 
     exe = onenote_exe()
     if exe:
-        add(Check("OneNote desktop app", True, f"{_file_version(exe) or 'unknown version'} at {exe}"))
+        bits = pe_bitness(exe) or "unknown build"
+        add(Check("OneNote desktop app", True,
+                  f"{_file_version(exe) or 'unknown version'} ({bits}) at {exe}"))
     else:
         add(Check("OneNote desktop app", False, "not found in App Paths",
                   "Install OneNote from Microsoft 365 / Office (free download from "

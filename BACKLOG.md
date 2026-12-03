@@ -87,7 +87,7 @@ running against real OneNote, without touching anyone's real notebooks.
 - CHANGELOG, CONTRIBUTING, issue/PR templates, version bump, tagged GitHub release.
 - Screenshot/GIF in the README: **needs a human** (requires recording the real app).
 
-## 11. Other OneNote versions and languages ☐
+## 11. Other OneNote versions and languages ◐ (code audit done; real-setup verification needs a human)
 - Audit for anything that depends on English names (to-dos are already detected by
   symbol, and quick-style names like `h1` are not localized).
 - `doctor` reports the OneNote version for bug reports; README states what's been tested.

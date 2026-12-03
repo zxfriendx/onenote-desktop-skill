@@ -94,3 +94,15 @@ def test_nbsp_and_literal_tags():
     assert _inline("see <span style='font-family:Consolas'>&lt;tag&gt;</span>") == "see `<tag>`"
     # an all-monospace paragraph becomes a fenced block
     assert _inline("<span style='font-family:Consolas'>&lt;tag&gt;</span>") == "```\n<tag>\n```"
+
+
+def test_localized_todo_tag_is_detected_by_symbol():
+    ns = 'xmlns:one="http://schemas.microsoft.com/office/onenote/2013/onenote"'
+    xml = (f'<one:Page {ns} ID="x" name="t"><one:TagDef index="0" type="0" symbol="3" name="Tâche"/>'
+           f'<one:TagDef index="1" type="1" symbol="13" name="Wichtig"/>'
+           f'<one:Outline><one:OEChildren>'
+           f'<one:OE><one:Tag index="0" completed="true"/><one:T><![CDATA[erledigt]]></one:T></one:OE>'
+           f'<one:OE><one:Tag index="1"/><one:T><![CDATA[note]]></one:T></one:OE>'
+           f'</one:OEChildren></one:Outline></one:Page>')
+    md = convert_page(xml, include_title=False).markdown
+    assert md == "- [x] erledigt\n\n[Wichtig] note\n"
