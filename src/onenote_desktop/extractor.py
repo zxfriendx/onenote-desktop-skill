@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Iterable, Iterator, List, Optional, Sequence
 
 from .client import PageSource, default_client
-from .convert import ConvertedPage, EmbedHandler, Embedded, convert_page
+from .convert import ConvertedPage, EmbedHandler, Embedded, LinkResolver, convert_page
 from .hierarchy import Hierarchy, Page
 from .query import modified_since
 
@@ -124,7 +124,8 @@ class Extractor:
         return pages
 
     def extract(
-        self, page: Page, embed_handler: Optional[EmbedHandler] = None
+        self, page: Page, embed_handler: Optional[EmbedHandler] = None,
+        link_resolver: Optional[LinkResolver] = None,
     ) -> Optional[ExtractedPage]:
         """Convert one page and run filters. Returns None if a filter dropped it."""
         conv = convert_page(
@@ -133,6 +134,7 @@ class Extractor:
             include_ocr=self.include_ocr,
             include_title=self.include_title,
             heading_offset=self.heading_offset,
+            link_resolver=link_resolver,
         )
         result: Optional[ExtractedPage] = ExtractedPage.from_converted(page, conv)
         for flt in self.filters:

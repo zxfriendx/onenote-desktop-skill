@@ -91,7 +91,7 @@ If `onenote-desktop` isn't on your PATH, use the full path to `python.exe` as th
 `command`, with `"args": ["-m", "onenote_desktop", "mcp"]`. For Claude Code:
 `claude mcp add onenote -- onenote-desktop mcp`.
 
-The server exposes 16 tools (`onenote_search`, `onenote_read_page`,
+The server exposes 17 tools (`onenote_search`, `onenote_read_page`,
 `onenote_todos`, `onenote_recent`, `onenote_create_page`, `onenote_append`,
 `onenote_insert`, `onenote_check_todo`, `onenote_edit_paragraph`,
 `onenote_replace_page`, `onenote_delete_page`, `onenote_restore`, and more). Each
@@ -125,6 +125,7 @@ pip install git+https://github.com/zxfriendx/onenote-desktop-skill
 | `delete-page PAGE [--permanent]` | Delete a page (to the recycle bin by default). |
 | `create-section PARENT NAME [--group]` | Create a section or section group. |
 | `open REF` | Show a page/section/notebook in the OneNote window. |
+| `link REF [--web]` | Print an `onenote:` link (or the OneNote for the web URL) for sharing. |
 | `mcp` | Run as an MCP server on stdio (needs the `[mcp]` extra). |
 | `doctor [--json]` | Check Python, OneNote, comtypes, the COM connection, PATH and the backup folder. |
 | `backups [PAGE] [--json]` | List automatic page backups, newest first. |
@@ -155,6 +156,11 @@ DIR/
         Launch checklist.md        # YAML front matter + Markdown
         Launch checklist.assets/   # images and attachments (--images)
 ```
+
+Links between pages that are both in the export become relative Markdown links
+(`[Plan](../Projects/Plan.md)`), so the export works in Obsidian, VS Code or on
+GitHub. Links to pages outside the export stay as `onenote:` links, which still open
+OneNote. Use `--keep-links` to leave every link untouched.
 
 `import` reads these files back: `title` and `onenote_id` front matter are respected,
 images next to the files are embedded, and `--update` replaces the original pages

@@ -137,6 +137,16 @@ class OneNoteClient:
             raise _com_error("GetBinaryPageContent", exc) from exc
         return base64.b64decode(b64)
 
+    def hyperlink(self, object_id: str, web: bool = False) -> str:
+        """``onenote:`` link to a notebook/section/page (or, with ``web``, the
+        OneNote-for-the-web URL; only for notebooks stored in OneDrive/SharePoint)."""
+        method = self.app.GetWebHyperlinkToObject if web else self.app.GetHyperlinkToObject
+        try:
+            return method(bstrHierarchyID=object_id, bstrPageContentObjectID="")
+        except Exception as exc:
+            raise _com_error("GetWebHyperlinkToObject" if web else "GetHyperlinkToObject",
+                             exc) from exc
+
     def navigate_to(self, object_id: str, new_window: bool = False) -> None:
         """Open a notebook, section or page in the OneNote UI."""
         self.app.NavigateTo(

@@ -57,6 +57,8 @@ class Embedded:
 # Returns the link target to use for an embedded object, or None to emit a
 # placeholder instead.
 EmbedHandler = Callable[[Embedded], Optional[str]]
+# Maps a hyperlink target to a replacement, or None to keep it.
+LinkResolver = Callable[[str], Optional[str]]
 
 
 @dataclass
@@ -277,10 +279,12 @@ class _Converter:
         embed_handler: Optional[EmbedHandler],
         include_ocr: bool,
         heading_offset: int,
+        link_resolver: Optional[LinkResolver] = None,
     ):
         self.root = root
         self.page_id = root.get("ID", "")
         self.embed_handler = embed_handler
+        self.link_resolver = link_resolver
         self.include_ocr = include_ocr
         self.heading_offset = heading_offset
         self.styles = {
@@ -293,6 +297,13 @@ class _Converter:
         self.embeds: List[Embedded] = []
         self._counts = {"image": 0, "file": 0}
 
+    def _links(self, runs: List[_Run]) -> List[_Run]:
+        if self.link_resolver is not None:
+            for r in runs:
+                if r.href:
+                    r.href = self.link_resolver(r.href) or r.href
+        return runs
+
     # -- page ------------------------------------------------------------------
 
     def title(self) -> Tuple[str, str]:
@@ -301,7 +312,7 @@ class _Converter:
             runs: List[_Run] = []
             for t in title_el.iter(_N + "T"):
                 runs.extend(_parse_inline(t.text or "", t.get("style")))
-            md, plain = _render_runs(runs, hard_break=" ")
+            md, plain = _render_runs(self._links(runs), hard_break=" ")
             if plain:
                 return md, plain
         name = self.root.get("name", "").replace("\xa0", " ").strip()
@@ -372,7 +383,7 @@ class _Converter:
             elif tag == "OEChildren":
                 nested.append(child)
 
-        md, plain = _render_runs(runs)
+        md, plain = _render_runs(self._links(runs))
         tags = self._other_tags(oe)
         if tags and plain:
             md, plain = tags + md, tags + plain
@@ -545,6 +556,7 @@ def convert_page(
     include_ocr: bool = False,
     include_title: bool = True,
     heading_offset: int = 1,
+    link_resolver: Optional[LinkResolver] = None,
 ) -> ConvertedPage:
     """Convert ``GetPageContent`` XML to Markdown and plain text.
 
@@ -554,9 +566,11 @@ def convert_page(
     :param include_title: start the Markdown with ``# <page title>``.
     :param heading_offset: added to OneNote heading levels, so with the default of
         1 the page title is ``#`` and OneNote's *Heading 1* becomes ``##``.
+    :param link_resolver: called with every hyperlink target; return a
+        replacement (e.g. a relative path to an exported page) or ``None`` to keep it.
     """
     root = ET.fromstring(xml) if isinstance(xml, str) else xml
-    conv = _Converter(root, embed_handler, include_ocr, heading_offset)
+    conv = _Converter(root, embed_handler, include_ocr, heading_offset, link_resolver)
     title_md, title_plain = conv.title()
     body_md, body_plain = _join(conv.body_blocks())
 

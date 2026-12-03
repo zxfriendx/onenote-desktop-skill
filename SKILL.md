@@ -76,6 +76,7 @@ onenote-desktop rename-page "Work/Inbox/Title" "Better title"
 onenote-desktop create-section "Work" "New section"             # --group for a section group
 onenote-desktop delete-page "Work/Inbox/Old page"               # goes to the recycle bin
 onenote-desktop open "Work/Inbox/Title"                         # show it in the OneNote window
+onenote-desktop link "Work/Inbox/Title"                         # onenote: link to share (--web: browser URL)
 onenote-desktop backups "Work/Inbox/Title"                      # automatic backups of a page
 onenote-desktop restore "Work/Inbox/Title" --latest             # undo the last destructive change
 ```

@@ -123,4 +123,15 @@ class FakeClient:
     def binary(self, page_id, callback_id):
         return PNG_BYTES
 
+    def hyperlink(self, page_id, web=False):
+        return link_for(page_id)
+
+
+def link_for(page_id):
+    """A fake onenote: link whose page-id GUID is derived from the page ID."""
+    import uuid
+
+    guid = uuid.uuid5(uuid.NAMESPACE_URL, page_id)
+    return f"onenote:C:/nb/Sec.one#T&section-id={{00000000-0000-0000-0000-000000000000}}&page-id={{{guid}}}&end"
+
 

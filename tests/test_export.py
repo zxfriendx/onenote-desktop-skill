@@ -56,3 +56,22 @@ def test_json_format(tmp_path, fake_client):
     data = json.loads((tmp_path / "Demo/Projects/Alpha/Plan_ v1_.json").read_text(encoding="utf-8"))
     assert data["id"] == "{P3}" and data["section_path"] == "Demo/Projects/Alpha"
     assert len(data["content_hash"]) == 64
+
+
+def test_links_between_exported_pages_become_relative(tmp_path):
+    from onenote_test_data import NS, link_for
+
+    client = FakeClient()
+    client.pages["{P3}"] = (
+        f'<one:Page {NS} ID="{{P3}}" name="Plan"><one:Outline><one:OEChildren>'
+        f'<one:OE><one:T><![CDATA[see <a href="{link_for("{P4}")}">old notes</a> and '
+        f'<a href="{link_for("{ELSEWHERE}")}">elsewhere</a>]]></one:T></one:OE>'
+        f'</one:OEChildren></one:Outline></one:Page>')
+    Exporter(Extractor(client), tmp_path).export(["Demo/Projects"])
+    md = (tmp_path / "Demo/Projects/Alpha/Plan_ v1_.md").read_text(encoding="utf-8")
+    assert "[old notes](../Archive/Old/Notes.md)" in md
+    assert "[elsewhere](onenote:" in md  # not exported: link kept
+
+    out2 = tmp_path / "keep"
+    Exporter(Extractor(client), out2, rewrite_links=False).export(["Demo/Projects"])
+    assert "[old notes](onenote:" in (out2 / "Demo/Projects/Alpha/Plan_ v1_.md").read_text(encoding="utf-8")

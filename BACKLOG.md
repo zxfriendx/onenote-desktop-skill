@@ -57,7 +57,7 @@ running against real OneNote, without touching anyone's real notebooks.
   `onenote_id` front matter matches an existing page (backed up first).
 - Done when: export → import into a fresh section reproduces the pages (live test).
 
-## 7. Links ☐
+## 7. Links ☑
 *Exports break OneNote's internal page links; users want a shareable link to a page.*
 - `link PAGE` prints the `onenote:` hyperlink (`GetHyperlinkToObject`).
 - On export, `onenote:` links to pages that are in the export become relative

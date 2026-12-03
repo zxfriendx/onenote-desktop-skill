@@ -181,6 +181,15 @@ def build_server(worker: Optional[_ComWorker] = None):
         return _json(await worker.run(go))
 
     @server.tool(annotations=READ)
+    async def onenote_get_link(page: str, web: bool = False) -> str:
+        """A link to a page that opens it in OneNote (onenote:...), or with web=true
+        the OneNote-for-the-web URL (cloud notebooks only), e.g. for sharing."""
+        def go(c):
+            p = resolve_page(c, page)
+            return _json({"id": p.id, "path": p.path, "link": c.hyperlink(p.id, web=web)})
+        return await worker.run(go)
+
+    @server.tool(annotations=READ)
     async def onenote_list_backups(page: str = "", limit: int = 20) -> str:
         """Automatic backups taken before destructive changes (newest first),
         optionally for one page."""

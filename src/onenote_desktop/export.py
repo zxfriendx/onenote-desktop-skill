@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import posixpath
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -17,6 +18,7 @@ from .extractor import ExtractedPage, Extractor
 from .hierarchy import Page
 from .query import modified_since
 
+_PAGE_GUID = re.compile(r"page-id=\{?([0-9a-fA-F-]{36})\}?")
 MANIFEST_NAME = ".onenote-desktop.json"
 FORMATS = ("md", "txt", "json")
 
@@ -82,6 +84,7 @@ class Exporter:
         front_matter: bool = True,
         force: bool = False,
         progress: Optional[Callable[[str, str], None]] = None,
+        rewrite_links: bool = True,
     ):
         if fmt not in FORMATS:
             raise ValueError(f"format must be one of {FORMATS}")
@@ -92,6 +95,10 @@ class Exporter:
         self.front_matter = front_matter
         self.force = force
         self.progress = progress or (lambda status, path: None)
+        self.rewrite_links = rewrite_links
+        self._paths: Dict[str, str] = {}  # page ID -> exported file (relative)
+        self._pages: List[Page] = []
+        self._guid_to_page: Optional[Dict[str, str]] = None
         self.manifest_path = self.out / MANIFEST_NAME
         self.manifest: Dict[str, dict] = self._load_manifest()
 
@@ -172,6 +179,42 @@ class Exporter:
 
         return handler
 
+    # -- links between pages ---------------------------------------------------
+
+    def _link_map(self) -> Dict[str, str]:
+        """onenote: link page GUID -> page ID, built on first use (one
+        GetHyperlinkToObject call per selected page)."""
+        if self._guid_to_page is None:
+            self._guid_to_page = {}
+            hyperlink = getattr(self.extractor.client, "hyperlink", None)
+            if hyperlink is not None:
+                for page in self._pages:
+                    try:
+                        m = _PAGE_GUID.search(hyperlink(page.id))
+                    except Exception:
+                        continue
+                    if m:
+                        self._guid_to_page[m.group(1).lower()] = page.id
+        return self._guid_to_page
+
+    def _link_resolver(self, current_rel: str):
+        if not self.rewrite_links:
+            return None
+
+        def resolve(href: str) -> Optional[str]:
+            if not href.lower().startswith("onenote:"):
+                return None
+            m = _PAGE_GUID.search(href)
+            if not m:
+                return None
+            target = self._paths.get(self._link_map().get(m.group(1).lower(), ""))
+            if not target:
+                return None  # page outside this export: keep the onenote: link
+            rel = posixpath.relpath(target, posixpath.dirname(current_rel) or ".")
+            return quote(rel)
+
+        return resolve
+
     # -- rendering -------------------------------------------------------------
 
     def _render(self, page: ExtractedPage) -> str:
@@ -214,7 +257,9 @@ class Exporter:
         seen = {p.id for p in all_pages}
         used: Dict[str, str] = {}
         for page in all_pages:  # reserve paths so file names stay stable
-            self._rel_path(page, used)
+            self._paths[page.id] = self._rel_path(page, used)
+        self._pages = all_pages
+        self._guid_to_page = None
         pages = all_pages if since is None else [p for p in all_pages if modified_since(p, since)]
 
         for page in pages:
@@ -233,7 +278,8 @@ class Exporter:
                     continue
 
             try:
-                extracted = self.extractor.extract(page, self._embed_handler(target, result))
+                extracted = self.extractor.extract(page, self._embed_handler(target, result),
+                                                   self._link_resolver(rel))
             except Exception as exc:  # e.g. locked/password-protected section
                 result.failed.append((page.path, str(exc)))
                 self.progress("failed", page.path)

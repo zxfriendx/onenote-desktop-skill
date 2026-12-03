@@ -127,6 +127,7 @@ def cmd_export(args) -> int:
     exporter = Exporter(
         extractor, args.output, fmt=args.format, images=args.images,
         front_matter=not args.no_front_matter, force=args.force, progress=progress,
+        rewrite_links=not args.keep_links,
     )
     print(f"Exporting to {Path(args.output).resolve()}")
     res = exporter.export(args.selectors, include_recycle_bin=args.include_recycle_bin,
@@ -443,6 +444,26 @@ def cmd_doctor(args) -> int:
     return 1 if any(c.ok is False and c.name != "CLI on PATH" for c in checks) else 0
 
 
+def cmd_link(args) -> int:
+    client = OneNoteClient()
+    h = client.hierarchy()
+    target = None
+    for resolve in (h.resolve_page, h.resolve_section, h.resolve_container):
+        try:
+            target = resolve(args.ref)
+            break
+        except LookupError:
+            continue
+    if target is None:
+        raise OneNoteError(f"Nothing called {args.ref!r}")
+    link = client.hyperlink(target.id, web=args.web)
+    if args.json:
+        _emit({"id": target.id, "link": link})
+    else:
+        print(link)
+    return 0
+
+
 def cmd_mcp(args) -> int:
     from .mcp_server import run_stdio
 
@@ -505,6 +526,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--force", action="store_true", help="re-export unchanged pages")
     p.add_argument("--since", metavar="WHEN",
                    help="only pages modified since WHEN (7d, 12h, today, 2026-11-01)")
+    p.add_argument("--keep-links", action="store_true",
+                   help="leave onenote: links as they are (default: links to exported "
+                        "pages become relative file links)")
     p.add_argument("--prune", action="store_true",
                    help="delete exported files for pages no longer in the selection")
     p.add_argument("--include-recycle-bin", action="store_true")
@@ -654,6 +678,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true")
     p.add_argument("--offline", action="store_true", help="don't connect to OneNote")
     p.set_defaults(func=cmd_doctor)
+
+    p = sub.add_parser("link", help="Print a link to a page, section or notebook")
+    p.add_argument("ref", help="ID or path")
+    p.add_argument("--web", action="store_true",
+                   help="OneNote for the web URL (OneDrive/SharePoint notebooks only)")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_link)
 
     p = sub.add_parser("mcp", help="Run as an MCP server on stdio (needs the [mcp] extra)")
     p.set_defaults(func=cmd_mcp)
