@@ -17,6 +17,7 @@ from .convert import convert_page
 from .export import FORMATS, Exporter
 from .extractor import Extractor, PageFilter
 from .hierarchy import Hierarchy
+from .backup import BackupStore, DryRunClient
 from .write import Writer
 
 
@@ -179,11 +180,15 @@ def cmd_search(args) -> int:
 # --------------------------------------------------------------------------- write
 
 
-def _page(client: OneNoteClient, ref: str):
+def _resolve(fn, ref):
     try:
-        return client.hierarchy().resolve_page(ref)
+        return fn(ref)
     except LookupError as exc:
         raise OneNoteError(str(exc)) from None
+
+
+def _page(client, ref: str):
+    return _resolve(client.hierarchy().resolve_page, ref)
 
 
 def _read_markdown(args) -> Tuple[str, str]:
@@ -207,65 +212,106 @@ def _emit(obj: dict) -> None:
     print(json.dumps(obj, ensure_ascii=False))
 
 
+class _WriteContext:
+    """Client + Writer for a write command, honouring --dry-run and --no-backup."""
+
+    def __init__(self, args):
+        self.args = args
+        self.real = OneNoteClient()
+        self.dry = DryRunClient(self.real) if getattr(args, "dry_run", False) else None
+        backups = False if (self.dry or getattr(args, "no_backup", False)) else True
+        self.writer = Writer(self.dry or self.real, getattr(args, "heading_offset", 1),
+                             backups=backups)
+
+    @property
+    def client(self):
+        return self.dry or self.real
+
+    def finish(self, result: dict) -> int:
+        if self.dry:
+            result = {"dry_run": True, **{k: v for k, v in result.items() if k in ("path", "id")},
+                      "actions": self.dry.actions}
+        elif self.writer.last_backup:
+            result["backup"] = self.writer.last_backup.id
+        _emit(result)
+        return 0
+
+
 def cmd_create_page(args) -> int:
-    client = OneNoteClient()
-    try:
-        section = client.hierarchy().resolve_section(args.section)
-    except LookupError as exc:
-        raise OneNoteError(str(exc)) from None
+    ctx = _WriteContext(args)
+    section = _resolve(ctx.real.hierarchy().resolve_section, args.section)
     md, base = _read_markdown(args)
-    page_id = Writer(client, args.heading_offset).create_page(section.id, md, args.title, base)
-    page = client.hierarchy().find_page(page_id)
-    _emit({"id": page_id, "path": page.path if page else section.path})
-    return 0
+    page_id = ctx.writer.create_page(section.id, md, args.title, base)
+    page = None if ctx.dry else ctx.real.hierarchy().find_page(page_id)
+    return ctx.finish({"id": page_id, "path": page.path if page else section.path})
 
 
 def cmd_append(args) -> int:
-    client = OneNoteClient()
-    page = _page(client, args.page)
+    ctx = _WriteContext(args)
+    page = _page(ctx.real, args.page)
     md, base = _read_markdown(args)
-    Writer(client, args.heading_offset).append(page.id, md, base)
-    _emit({"id": page.id, "path": page.path, "appended": True})
-    return 0
+    ctx.writer.append(page.id, md, base)
+    return ctx.finish({"id": page.id, "path": page.path, "appended": True})
 
 
 def cmd_replace(args) -> int:
-    client = OneNoteClient()
-    page = _page(client, args.page)
+    ctx = _WriteContext(args)
+    page = _page(ctx.real, args.page)
     md, base = _read_markdown(args)
-    Writer(client, args.heading_offset).replace(page.id, md, args.title, base)
-    _emit({"id": page.id, "replaced": True})
-    return 0
+    ctx.writer.replace(page.id, md, args.title, base)
+    return ctx.finish({"id": page.id, "path": page.path, "replaced": True})
 
 
 def cmd_rename_page(args) -> int:
-    client = OneNoteClient()
-    page = _page(client, args.page)
-    Writer(client).set_title(page.id, args.title)
-    _emit({"id": page.id, "title": args.title})
-    return 0
+    ctx = _WriteContext(args)
+    page = _page(ctx.real, args.page)
+    ctx.writer.set_title(page.id, args.title)
+    return ctx.finish({"id": page.id, "title": args.title})
 
 
 def cmd_delete_page(args) -> int:
-    client = OneNoteClient()
-    page = _page(client, args.page)
-    Writer(client).delete_page(page.id, permanent=args.permanent)
-    _emit({"id": page.id, "path": page.path, "deleted": True,
-           "recycle_bin": not args.permanent})
-    return 0
+    ctx = _WriteContext(args)
+    page = _page(ctx.real, args.page)
+    ctx.writer.delete_page(page.id, permanent=args.permanent)
+    return ctx.finish({"id": page.id, "path": page.path, "deleted": True,
+                       "recycle_bin": not args.permanent})
 
 
 def cmd_create_section(args) -> int:
-    client = OneNoteClient()
-    try:
-        parent = client.hierarchy().resolve_container(args.parent)
-    except LookupError as exc:
-        raise OneNoteError(str(exc)) from None
-    writer = Writer(client)
-    make = writer.create_section_group if args.group else writer.create_section
+    ctx = _WriteContext(args)
+    parent = _resolve(ctx.real.hierarchy().resolve_container, args.parent)
+    make = ctx.writer.create_section_group if args.group else ctx.writer.create_section
     new_id = make(parent.id, args.name)
-    _emit({"id": new_id, "path": f"{parent.path}/{args.name}"})
+    return ctx.finish({"id": new_id, "path": f"{parent.path}/{args.name}"})
+
+
+def cmd_backups(args) -> int:
+    store = BackupStore()
+    page_id = _page(OneNoteClient(), args.page).id if args.page else None
+    items = store.list(page_id)[: args.limit]
+    if args.json:
+        print(json.dumps([b.to_dict() for b in items], indent=2, ensure_ascii=False))
+    else:
+        for b in items:
+            print(f"{b.id}\n    {b.reason:<15} {b.page_path}")
+        print(f"\n{len(items)} backup(s) in {store.dir}")
     return 0
+
+
+def cmd_restore(args) -> int:
+    ctx = _WriteContext(args)
+    store = BackupStore()
+    if args.latest:
+        page_id = _page(ctx.real, args.backup).id
+        found = store.list(page_id)
+        if not found:
+            raise OneNoteError(f"No backups for {args.backup!r}")
+        backup = found[0]
+    else:
+        backup = _resolve(store.get, args.backup)
+    section = _resolve(ctx.real.hierarchy().resolve_section, args.to).id if args.to else None
+    page_id = ctx.writer.restore(backup, to_section=section, store=store)
+    return ctx.finish({"id": page_id, "restored_from": backup.id})
 
 
 def cmd_open(args) -> int:
@@ -342,7 +388,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     # -- writing ---------------------------------------------------------------
 
+    def write_flags(p, backup=True):
+        p.add_argument("--dry-run", action="store_true",
+                       help="show what would change (JSON) without writing anything")
+        if backup:
+            p.add_argument("--no-backup", action="store_true",
+                           help="skip the automatic backup of the page before changing it")
+
     def content_args(p):
+        write_flags(p)
         g = p.add_mutually_exclusive_group()
         g.add_argument("--text", help="Markdown content")
         g.add_argument("--file", help="Markdown file ('-' or omitted: read stdin)")
@@ -369,18 +423,36 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("rename-page", help="Change a page's title")
     p.add_argument("page", help=page_help)
     p.add_argument("title")
+    write_flags(p, backup=False)
     p.set_defaults(func=cmd_rename_page)
 
     p = sub.add_parser("delete-page", help="Delete a page (to the recycle bin)")
     p.add_argument("page", help=page_help)
     p.add_argument("--permanent", action="store_true", help="skip the recycle bin")
+    write_flags(p)
     p.set_defaults(func=cmd_delete_page)
 
     p = sub.add_parser("create-section", help="Create a section (or --group) in a notebook/group")
     p.add_argument("parent", help='notebook or section group, by ID or path')
     p.add_argument("name")
     p.add_argument("--group", action="store_true", help="create a section group instead")
+    write_flags(p, backup=False)
     p.set_defaults(func=cmd_create_section)
+
+    p = sub.add_parser("backups", help="List automatic page backups (newest first)")
+    p.add_argument("page", nargs="?", help="only backups of this page")
+    p.add_argument("-n", "--limit", type=int, default=20)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_backups)
+
+    p = sub.add_parser("restore", help="Restore a page from a backup")
+    p.add_argument("backup", help="backup ID or file (or a page, with --latest)")
+    p.add_argument("--latest", action="store_true",
+                   help="BACKUP is a page: restore its most recent backup")
+    p.add_argument("--to", metavar="SECTION",
+                   help="restore as a new page in this section instead of in place")
+    write_flags(p, backup=False)
+    p.set_defaults(func=cmd_restore)
 
     p = sub.add_parser("open", help="Show a page, section or notebook in the OneNote window")
     p.add_argument("ref", help="ID or path")

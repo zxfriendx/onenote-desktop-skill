@@ -116,7 +116,7 @@ class FakeClient:
     def hierarchy(self):
         return self.h
 
-    def page_xml(self, page_id):
+    def page_xml(self, page_id, include_binary=False):
         self.calls.append(page_id)
         return self.pages[page_id]
 

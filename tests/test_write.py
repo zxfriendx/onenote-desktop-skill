@@ -87,7 +87,7 @@ class FakeWriteClient:
                      f'<one:OEChildren><one:OE><one:T><![CDATA[x]]></one:T></one:OE></one:OEChildren></one:Outline>'
                      f'</one:Page>')
 
-    def page_xml(self, page_id):
+    def page_xml(self, page_id, include_binary=False):
         return self.page
 
     def update_page_content(self, xml):

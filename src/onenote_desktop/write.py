@@ -27,8 +27,9 @@ import os
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Union
 
+from .backup import Backup, BackupStore, restore_xml
 from .client import CFT_FOLDER, CFT_SECTION, OneNoteClient
 from .hierarchy import NS, _N, _local
 
@@ -405,9 +406,28 @@ class Writer:
     >>> w.append(page_id, "## Later\\nMore text")
     """
 
-    def __init__(self, client: Optional[OneNoteClient] = None, heading_offset: int = 1):
+    def __init__(self, client: Optional[OneNoteClient] = None, heading_offset: int = 1,
+                 backups: Union[BackupStore, bool, None] = True):
+        """
+        :param backups: a :class:`BackupStore`, ``True`` for the default store, or
+            ``False`` to disable the automatic backup taken before destructive writes.
+        """
         self.client = client or OneNoteClient()
         self.heading_offset = heading_offset
+        if backups is True:
+            backups = BackupStore()
+        self.backups: Optional[BackupStore] = backups or None
+        self.last_backup: Optional[Backup] = None
+
+    def _backup(self, page_id: str, reason: str) -> Optional[Backup]:
+        self.last_backup = self.backups.save(self.client, page_id, reason) if self.backups else None
+        return self.last_backup
+
+    def _clear_body(self, page_id: str) -> None:
+        for el in list(self._page(page_id)):
+            if _local(el.tag) in ("Outline", "Image", "InsertedFile", "MediaFile", "InkDrawing") \
+                    and el.get("objectID"):
+                self.client.delete_page_content(page_id, el.get("objectID"))
 
     def _page(self, page_id: str) -> ET.Element:
         return ET.fromstring(self.client.page_xml(page_id))
@@ -477,11 +497,8 @@ class Writer:
         markdown = _strip_front_matter(markdown)
         if title is None:
             title, markdown = _split_title(markdown)
-        page = self._page(page_id)
-        for el in list(page):
-            if _local(el.tag) in ("Outline", "Image", "InsertedFile", "MediaFile", "InkDrawing") \
-                    and el.get("objectID"):
-                self.client.delete_page_content(page_id, el.get("objectID"))
+        self._backup(page_id, "replace")
+        self._clear_body(page_id)
         page = self._page(page_id)
         styles = _Styles(page)
         outline = self._outline_xml(markdown, styles, base_dir)
@@ -494,7 +511,31 @@ class Writer:
 
     def delete_page(self, page_id: str, permanent: bool = False) -> None:
         """Delete a page (to the notebook recycle bin unless ``permanent``)."""
+        self._backup(page_id, "delete")
         self.client.delete_hierarchy(page_id, permanent)
+
+    def restore(self, backup: Union[str, Backup], to_section: Optional[str] = None,
+                store: Optional[BackupStore] = None) -> str:
+        """Put a backed-up page back. If the original page still exists (and
+        ``to_section`` isn't given) its current content is backed up and replaced;
+        otherwise a new page is created in ``to_section`` or the original section.
+        ``store`` is where to read the backup from (default: this writer's store).
+        Returns the restored page's ID."""
+        store = store or self.backups or BackupStore()
+        b = backup if isinstance(backup, Backup) else store.get(backup)
+        xml = store.xml(b)
+        existing = None if to_section else self.client.hierarchy().find_page(b.page_id)
+        if existing is not None and not existing.in_recycle_bin:
+            page_id = b.page_id
+            self._backup(page_id, "before restore")
+            self._clear_body(page_id)
+        else:
+            section = to_section or b.section_id
+            if not section:
+                raise ValueError("original section unknown; pass to_section")
+            page_id = self.client.create_new_page(section)
+        self.client.update_page_content(restore_xml(xml, self._page(page_id)))
+        return page_id
 
     # -- hierarchy -------------------------------------------------------------
 

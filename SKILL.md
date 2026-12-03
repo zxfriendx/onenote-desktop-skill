@@ -62,7 +62,12 @@ onenote-desktop rename-page "Work/Inbox/Title" "Better title"
 onenote-desktop create-section "Work" "New section"             # --group for a section group
 onenote-desktop delete-page "Work/Inbox/Old page"               # goes to the recycle bin
 onenote-desktop open "Work/Inbox/Title"                         # show it in the OneNote window
+onenote-desktop backups "Work/Inbox/Title"                      # automatic backups of a page
+onenote-desktop restore "Work/Inbox/Title" --latest             # undo the last destructive change
 ```
+
+Add `--dry-run` to any write command to see what it would do (JSON) without
+changing anything.
 
 For multi-line content, write a temp `.md` file and use `--file`. That avoids
 shell-quoting problems. Images referenced as `![alt](path)` on their own line are
@@ -81,11 +86,14 @@ paragraphs, nested `-` / `1.` lists, `- [ ]` / `- [x]` to-do tags, **bold**,
    adds a new block below it. `replace` deletes the page's existing content
    (including images and ink) before writing.
 3. **Ask the user first** before `replace`, `delete-page` or `--permanent`, and
-   before writing to many pages. Say exactly which pages will change.
-4. **Read before you edit.** To edit a page, `page` it, change the Markdown, and
+   before writing to many pages. Say exactly which pages will change. When unsure
+   what a command will do, run it with `--dry-run` first.
+4. **Mention the backup.** Destructive commands print a `backup` ID. Tell the user
+   the change can be undone with `restore <id>`, and run that if they ask to undo.
+5. **Read before you edit.** To edit a page, `page` it, change the Markdown, and
    `replace` it, but only after confirming with the user. Text-only round trips
    are faithful; images, ink, attachments and colours on that page would be lost.
-5. Report the page path and ID from the JSON output, so the user can find the
+6. Report the page path and ID from the JSON output, so the user can find the
    page (or run `open`).
 
 ## Troubleshooting

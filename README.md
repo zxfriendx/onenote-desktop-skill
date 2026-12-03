@@ -71,6 +71,8 @@ pip install git+https://github.com/zxfriendx/onenote-desktop-skill
 | `delete-page PAGE [--permanent]` | Delete a page (to the recycle bin by default). |
 | `create-section PARENT NAME [--group]` | Create a section or section group. |
 | `open REF` | Show a page/section/notebook in the OneNote window. |
+| `backups [PAGE] [--json]` | List automatic page backups, newest first. |
+| `restore BACKUP [--latest] [--to SECTION]` | Put a page back from a backup (images included). |
 
 - `PAGE` / `SECTION` / `PARENT` take an ID or a path like
   `Notebook/Group/Section/Page title` (case-insensitive). An ambiguous title is an
@@ -99,6 +101,18 @@ DIR/
 
 Renamed and moved pages have their old file cleaned up. `--prune` also removes
 files for pages that are no longer in the selection.
+
+## Safety: backups and dry runs
+
+- **Automatic backups.** Before every destructive write (`replace`, `delete-page`,
+  `restore`, and the targeted edits), the page's full XML, including images and
+  ink, is saved to `%LOCALAPPDATA%\onenote-desktopackups` (override with
+  `ONENOTE_DESKTOP_BACKUP_DIR`). The command's JSON output includes the backup ID.
+- **Undo** with `restore <backup-id>`, or `restore "<page>" --latest`. If the page
+  was deleted, it is recreated in its original section (or `--to SECTION`).
+- **`--dry-run`** on any write command prints the operations it *would* perform,
+  as JSON, without changing anything.
+- Backups are never deleted automatically. Use `--no-backup` to skip one.
 
 ## Markdown ↔ OneNote
 

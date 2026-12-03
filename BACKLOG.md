@@ -11,7 +11,7 @@ running against real OneNote, without touching anyone's real notebooks.
 - Done when: `ONENOTE_LIVE=1 pytest tests/live` passes on Windows with OneNote,
   and is skipped everywhere else.
 
-## 1. Safe writes: backups, restore, dry run ☐
+## 1. Safe writes: backups, restore, dry run ☑
 *`replace` is destructive and an agent may run it.*
 - Before any destructive write (`replace`, `delete-page`, targeted edits), save
   the page's full XML (with binary data) to a local backup folder.
