@@ -83,9 +83,11 @@ running against real OneNote, without touching anyone's real notebooks.
 - Done: a live test changes the page between read and write, and all five editing
   operations are refused with content intact.
 
-## 10. Public-repo polish ◐ (done except the GIF, which needs a human)
+## 10. Public-repo polish ☑
 - CHANGELOG, CONTRIBUTING, issue/PR templates, version bump, tagged GitHub release.
-- Screenshot/GIF in the README: **needs a human** (requires recording the real app).
+- README demo GIF (`docs/demo.gif`): recorded from a real OneNote window running a
+  throwaway demo notebook, cropped to the page canvas; every frame reviewed for
+  personal information before publishing.
 
 ## 11. Other OneNote versions and languages ◐ (code audit done; real-setup verification needs a human)
 - Audit for anything that depends on English names (to-dos are already detected by

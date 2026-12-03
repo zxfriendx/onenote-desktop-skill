@@ -6,6 +6,10 @@ no Microsoft Graph, no Azure app registration and no sign-in: if OneNote on your
 can open a notebook, this can read and write it. That covers local notebooks and
 OneDrive/SharePoint notebooks synced in the app.
 
+![Demo: listing to-dos, ticking one, inserting a task under a heading, and reading the page back as Markdown, with OneNote updating alongside](docs/demo.gif)
+
+*Real commands against a real OneNote window (a throwaway demo notebook).*
+
 Four ways to use it:
 
 - **A skill for AI agents.** [`SKILL.md`](SKILL.md) teaches Claude Code (or any
