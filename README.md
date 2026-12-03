@@ -124,6 +124,11 @@ pip install git+https://github.com/zxfriendx/onenote-desktop-skill
 | `rename-page PAGE TITLE` | Change a page's title. |
 | `delete-page PAGE [--permanent]` | Delete a page (to the recycle bin by default). |
 | `create-section PARENT NAME [--group]` | Create a section or section group. |
+| `move-page PAGE --to SECTION` | Move a page (copied with images, verified, original to the recycle bin; new ID). |
+| `page-level PAGE 1\|2\|3` | Make a page a subpage, or top-level again. |
+| `rename-section SECTION NAME` | Rename a section or section group. |
+| `delete-section SECTION [--permanent]` | Delete a section; every page is backed up first. |
+| `sync [REF]` | Ask OneNote to sync now (all notebooks, or one). |
 | `open REF` | Show a page/section/notebook in the OneNote window. |
 | `link REF [--web]` | Print an `onenote:` link (or the OneNote for the web URL) for sharing. |
 | `mcp` | Run as an MCP server on stdio (needs the `[mcp]` extra). |
@@ -299,6 +304,8 @@ library (`{0EA692EE-BB50-4E3C-AEF0-356D91732725}` v1.1) with
   - Updating an outline by `objectID` replaces all its children. That's why
     `append` adds a new outline positioned below the existing content instead.
   - `<br>` inside a text run is dropped, so line breaks become separate paragraphs.
+  - Moving a page between sections with `UpdateHierarchy` crashes OneNote, so
+    `move-page` copies the page from a backup and then deletes the original.
 
 ## Privacy
 

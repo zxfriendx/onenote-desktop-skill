@@ -74,6 +74,10 @@ onenote-desktop edit "Work/Inbox/Title" "obsolete line" --delete
 onenote-desktop insert "Work/Inbox/Title" --after-heading "Next steps" --text "- [ ] follow up"
 onenote-desktop rename-page "Work/Inbox/Title" "Better title"
 onenote-desktop create-section "Work" "New section"             # --group for a section group
+onenote-desktop move-page "Work/Inbox/Title" --to "Work/Archive" # page gets a new ID
+onenote-desktop page-level "Work/Inbox/Detail" 2                # make it a subpage of the page above
+onenote-desktop rename-section "Work/Inbox" "Triage"
+onenote-desktop delete-section "Work/Old stuff"                 # pages backed up, section to recycle bin
 onenote-desktop delete-page "Work/Inbox/Old page"               # goes to the recycle bin
 onenote-desktop open "Work/Inbox/Title"                         # show it in the OneNote window
 onenote-desktop link "Work/Inbox/Title"                         # onenote: link to share (--web: browser URL)
@@ -103,7 +107,7 @@ paragraphs, nested `-` / `1.` lists, `- [ ]` / `- [x]` to-do tags, **bold**,
    content, including images and ink, before writing. If a match is ambiguous, the
    command lists the candidates. Pick a more specific match from that list rather
    than adding `--all`, unless every match really should change.
-3. **Ask the user first** before `replace`, `delete-page` or `--permanent`, and
+3. **Ask the user first** before `replace`, `delete-page`, `delete-section`, `move-page` or `--permanent`, and
    before writing to many pages. Say exactly which pages will change. When unsure
    what a command will do, run it with `--dry-run` first.
 4. **Mention the backup.** Destructive commands print a `backup` ID. Tell the user

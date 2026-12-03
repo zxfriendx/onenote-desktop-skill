@@ -202,6 +202,21 @@ class OneNoteClient:
         except Exception as exc:
             raise _com_error("DeleteHierarchy", exc) from exc
 
+    def update_hierarchy(self, xml: str) -> None:
+        """Apply hierarchy XML changes (names, page levels). Note: moving pages
+        between sections this way crashes OneNote; use Writer.move_page."""
+        try:
+            self.app.UpdateHierarchy(xml, XS_2013)
+        except Exception as exc:
+            raise _com_error("UpdateHierarchy", exc) from exc
+
+    def sync(self, object_id: str) -> None:
+        """Ask OneNote to sync a notebook/section/page with its cloud copy now."""
+        try:
+            self.app.SyncHierarchy(object_id)
+        except Exception as exc:
+            raise _com_error("SyncHierarchy", exc) from exc
+
     def close_notebook(self, notebook_id: str) -> None:
         """Close a notebook in OneNote (files on disk are left untouched)."""
         try:

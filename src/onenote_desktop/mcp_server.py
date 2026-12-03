@@ -285,6 +285,19 @@ def build_server(worker: Optional[_ComWorker] = None):
         return await worker.run(go)
 
     @server.tool(annotations=CHANGE)
+    async def onenote_move_page(page: str, to_section: str) -> str:
+        """Move a page to another section ("Notebook/[Group/]Section"). The page is
+        copied (images included), verified, then the original goes to the recycle
+        bin, so the page gets a new ID."""
+        def go(c):
+            p = resolve_page(c, page)
+            dest = c.hierarchy().resolve_section(to_section)
+            w = Writer(c)
+            new_id = w.move_page(p.id, dest.id)
+            return done(w, {"old_id": p.id, "id": new_id, "path": f"{dest.path}/{p.name}"})
+        return await worker.run(go)
+
+    @server.tool(annotations=CHANGE)
     async def onenote_rename_page(page: str, title: str) -> str:
         """Change a page's title."""
         def go(c):

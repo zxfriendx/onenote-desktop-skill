@@ -64,7 +64,7 @@ running against real OneNote, without touching anyone's real notebooks.
   Markdown links.
 - Done when: live test exports two linked pages and the link resolves to the file.
 
-## 8. More structure operations ☐
+## 8. More structure operations ☑
 *Reorganizing notes.*
 - `move-page PAGE --to SECTION`, `create-page --subpage-of PAGE` / `indent-page`,
   `rename-section`, `delete-section` (recycle bin, backed up), `sync`.

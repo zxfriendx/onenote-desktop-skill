@@ -220,3 +220,6 @@ class DryRunClient:
 
     def close_notebook(self, notebook_id: str) -> None:
         self.actions.append({"action": "close_notebook", "id": notebook_id})
+
+    def sync(self, object_id: str) -> None:
+        self.actions.append({"action": "sync", "id": object_id})

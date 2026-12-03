@@ -619,6 +619,62 @@ class Writer:
 
     # -- hierarchy -------------------------------------------------------------
 
+    def _update_hierarchy_attr(self, object_id: str, scope: int, change) -> None:
+        root = ET.fromstring(self.client.hierarchy_xml(object_id, scope))
+        change(root)
+        self.client.update_hierarchy(ET.tostring(root, encoding="unicode"))
+
+    def set_page_level(self, page_id: str, level: int) -> None:
+        """Make a page a subpage (level 2 or 3) or a top-level page (1). OneNote
+        only nests under the page directly above it."""
+        if level not in (1, 2, 3):
+            raise ValueError("page level must be 1, 2 or 3")
+        page = self.client.hierarchy().find_page(page_id)
+        if page is None or page.section is None:
+            raise LookupError(f"No page {page_id!r}")
+
+        def change(root):
+            for el in root.iter(_N + "Page"):
+                if el.get("ID") == page_id:
+                    el.set("pageLevel", str(level))
+
+        self._update_hierarchy_attr(page.section.id, 4, change)
+
+    def rename(self, object_id: str, name: str) -> None:
+        """Rename a section or section group."""
+        self._update_hierarchy_attr(object_id, 0, lambda root: root.set("name", name))
+
+    def delete_section(self, section_id: str, permanent: bool = False) -> List[Backup]:
+        """Delete a section (to the recycle bin unless ``permanent``). Every page
+        is backed up first; returns the backups."""
+        section = next((s for s in self.client.hierarchy().iter_sections(True)
+                        if s.id == section_id), None)
+        if section is None:
+            raise LookupError(f"No section {section_id!r}")
+        backups = [b for b in (self._backup(p.id, "delete section") for p in section.pages) if b]
+        self.client.delete_hierarchy(section_id, permanent)
+        return backups
+
+    def move_page(self, page_id: str, to_section: str) -> str:
+        """Move a page to another section. OneNote has no safe move API, so the
+        page is copied (content, images and ink, via a backup) into the target
+        section, the copy is checked, and only then the original goes to the
+        recycle bin. Returns the new page ID."""
+        store = self.backups or BackupStore()
+        backup = store.save(self.client, page_id, "move")
+        self.last_backup = backup
+        new_id = self.client.create_new_page(to_section)
+        self.client.update_page_content(restore_xml(store.xml(backup), self._page(new_id)))
+        copied = self._page(new_id)
+        original = ET.fromstring(store.xml(backup))
+        def count(root):
+            return sum(1 for el in root.iter() if _local(el.tag) in ("OE", "Image", "InkDrawing"))
+        if count(copied) < count(original):
+            raise RuntimeError(f"copy of {page_id} looks incomplete; original kept (new page "
+                               f"{new_id} left for inspection)")
+        self.client.delete_hierarchy(page_id, False)
+        return new_id
+
     def create_section(self, parent_id: str, name: str) -> str:
         """Create (or open, if it exists) a section in a notebook or section group."""
         return self.client.open_hierarchy(f"{name}.one", parent_id, CFT_SECTION)

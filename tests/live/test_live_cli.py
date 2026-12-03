@@ -60,3 +60,20 @@ def test_cli_todos_and_recent(capsys, section):
     assert {t["text"] for t in todos} == {"open one", "done one"}
     recent = json.loads(run(capsys, "recent", sec_path, "--since", "1h", "--json"))
     assert [p["title"] for p in recent] == ["Tasks"]
+
+
+def test_cli_structure_commands(capsys, section, notebook):
+    sec_path = section[1]
+    run(capsys, "create-page", sec_path, "--text", "# Top")
+    run(capsys, "create-page", sec_path, "--text", "# Sub")
+    run(capsys, "page-level", f"{sec_path}/Sub", "2")
+    dest = run(capsys, "create-section", "LiveTestNotebook", sec_path.split("/")[-1] + "-moved")
+    moved = run(capsys, "move-page", f"{sec_path}/Top", "--to", dest["path"])
+    assert moved["path"] == dest["path"] + "/Top" and moved["backup"]
+    renamed = run(capsys, "rename-section", dest["path"], "Moved here")
+    assert renamed["name"] == "Moved here"
+    run(capsys, "sync", "LiveTestNotebook/Moved here")
+    dry = run(capsys, "delete-section", "LiveTestNotebook/Moved here", "--dry-run")
+    assert dry["dry_run"] and dry["actions"][-1]["action"] == "delete"
+    gone = run(capsys, "delete-section", "LiveTestNotebook/Moved here")
+    assert gone["pages"] == 1 and len(gone["backups"]) == 1

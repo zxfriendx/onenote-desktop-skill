@@ -404,6 +404,59 @@ def cmd_import(args) -> int:
     return 1 if res.count("failed") else 0
 
 
+def _section_or_group(h, ref):
+    try:
+        return h.resolve_section(ref)
+    except LookupError:
+        return _resolve(h.resolve_container, ref)
+
+
+def cmd_move_page(args) -> int:
+    ctx = _WriteContext(args)
+    h = ctx.real.hierarchy()
+    page = _page(ctx.real, args.page)
+    dest = _resolve(h.resolve_section, args.to)
+    new_id = ctx.writer.move_page(page.id, dest.id)
+    return ctx.finish({"old_id": page.id, "id": new_id, "path": f"{dest.path}/{page.name}"})
+
+
+def cmd_page_level(args) -> int:
+    ctx = _WriteContext(args)
+    page = _page(ctx.real, args.page)
+    ctx.writer.set_page_level(page.id, args.level)
+    return ctx.finish({"id": page.id, "path": page.path, "level": args.level})
+
+
+def cmd_rename_section(args) -> int:
+    ctx = _WriteContext(args)
+    target = _section_or_group(ctx.real.hierarchy(), args.section)
+    if not hasattr(target, "pages") and not hasattr(target, "sections"):
+        raise OneNoteError("only sections and section groups can be renamed")
+    ctx.writer.rename(target.id, args.name)
+    return ctx.finish({"id": target.id, "old_path": target.path, "name": args.name})
+
+
+def cmd_delete_section(args) -> int:
+    ctx = _WriteContext(args)
+    section = _resolve(ctx.real.hierarchy().resolve_section, args.section)
+    backups = ctx.writer.delete_section(section.id, permanent=args.permanent)
+    result = {"id": section.id, "path": section.path, "deleted": True,
+              "pages": len(section.pages), "recycle_bin": not args.permanent}
+    if not ctx.dry:
+        result["backups"] = [b.id for b in backups]
+    return ctx.finish(result)
+
+
+def cmd_sync(args) -> int:
+    client = OneNoteClient()
+    h = client.hierarchy()
+    targets = ([_section_or_group(h, args.ref)] if args.ref else h.notebooks)
+    for t in targets:
+        client.sync(t.id)
+    _emit({"synced": [t.path for t in targets]})
+    return 0
+
+
 def cmd_backups(args) -> int:
     store = BackupStore()
     page_id = _page(OneNoteClient(), args.page).id if args.page else None
@@ -658,6 +711,34 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--heading-offset", type=int, default=1)
     write_flags(p)
     p.set_defaults(func=cmd_import)
+
+    p = sub.add_parser("move-page", help="Move a page to another section (gets a new ID)")
+    p.add_argument("page", help=page_help)
+    p.add_argument("--to", required=True, metavar="SECTION")
+    write_flags(p, backup=False)
+    p.set_defaults(func=cmd_move_page)
+
+    p = sub.add_parser("page-level", help="Make a page a subpage (2, 3) or top-level (1)")
+    p.add_argument("page", help=page_help)
+    p.add_argument("level", type=int, choices=(1, 2, 3))
+    write_flags(p, backup=False)
+    p.set_defaults(func=cmd_page_level)
+
+    p = sub.add_parser("rename-section", help="Rename a section or section group")
+    p.add_argument("section", help="section or group, by path or ID")
+    p.add_argument("name")
+    write_flags(p, backup=False)
+    p.set_defaults(func=cmd_rename_section)
+
+    p = sub.add_parser("delete-section", help="Delete a section (pages backed up first)")
+    p.add_argument("section", help="section path or ID")
+    p.add_argument("--permanent", action="store_true", help="skip the recycle bin")
+    write_flags(p)
+    p.set_defaults(func=cmd_delete_section)
+
+    p = sub.add_parser("sync", help="Ask OneNote to sync now (all notebooks, or one)")
+    p.add_argument("ref", nargs="?", help="notebook, group or section (default: all notebooks)")
+    p.set_defaults(func=cmd_sync)
 
     p = sub.add_parser("backups", help="List automatic page backups (newest first)")
     p.add_argument("page", nargs="?", help="only backups of this page")
