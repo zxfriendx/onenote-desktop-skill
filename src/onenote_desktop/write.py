@@ -26,6 +26,7 @@ import html
 import os
 import re
 import xml.etree.ElementTree as ET
+from urllib.parse import unquote
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple, Union
 
@@ -280,7 +281,10 @@ class MarkdownToOneNote:
     def _image(self, alt: str, src: str) -> Optional[str]:
         path = src if os.path.isabs(src) else os.path.join(self.base_dir, src)
         if not os.path.isfile(path):
-            return None
+            decoded = unquote(path)  # exports URL-encode spaces etc.
+            if not os.path.isfile(decoded):
+                return None
+            path = decoded
         with open(path, "rb") as fh:
             data = base64.b64encode(fh.read()).decode("ascii")
         ext = os.path.splitext(path)[1].lstrip(".").lower()

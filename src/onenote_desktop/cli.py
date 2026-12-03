@@ -375,6 +375,34 @@ def cmd_insert(args) -> int:
     return ctx.finish({"id": page.id, "path": page.path, "inserted_after": anchor})
 
 
+def cmd_import(args) -> int:
+    from .importer import collect_files, import_files
+
+    ctx = _WriteContext(args)
+    h = ctx.real.hierarchy()
+    section = _resolve(h.resolve_section, args.to)
+    try:
+        files = collect_files(args.paths, recursive=args.recursive)
+    except FileNotFoundError as exc:
+        raise OneNoteError(f"No such file or folder: {exc}") from None
+    if not files:
+        raise OneNoteError("no .md files found")
+    existing = {p.id for p in h.iter_pages()}
+
+    def progress(item):
+        if not ctx.dry:
+            print(f"  {item.action:<8} {item.file}" + (f": {item.error}" if item.error else ""),
+                  file=sys.stderr)
+
+    res = import_files(ctx.writer, files, section.id, update=args.update,
+                       existing_ids=existing, progress=progress)
+    summary = {"section": section.path, "created": res.count("created"),
+               "updated": res.count("updated"), "failed": res.count("failed"),
+               "files": [f.to_dict() for f in res.files]}
+    ctx.finish(summary)
+    return 1 if res.count("failed") else 0
+
+
 def cmd_backups(args) -> int:
     store = BackupStore()
     page_id = _page(OneNoteClient(), args.page).id if args.page else None
@@ -595,6 +623,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--regex", action="store_true")
     content_args(p)
     p.set_defaults(func=cmd_insert)
+
+    p = sub.add_parser("import", help="Create pages from Markdown files (inverse of export)")
+    p.add_argument("paths", nargs="+", help=".md files and/or folders")
+    p.add_argument("--to", required=True, metavar="SECTION", help="target section (path or ID)")
+    p.add_argument("-r", "--recursive", action="store_true", help="include subfolders")
+    p.add_argument("--update", action="store_true",
+                   help="replace pages whose front matter onenote_id still exists "
+                        "(backed up first) instead of creating new ones")
+    p.add_argument("--heading-offset", type=int, default=1)
+    write_flags(p)
+    p.set_defaults(func=cmd_import)
 
     p = sub.add_parser("backups", help="List automatic page backups (newest first)")
     p.add_argument("page", nargs="?", help="only backups of this page")

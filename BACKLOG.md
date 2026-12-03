@@ -50,7 +50,7 @@ running against real OneNote, without touching anyone's real notebooks.
 - Claude Code plugin + marketplace manifests so install is `/plugin install`.
 - Done when: `doctor` passes here; the manifests match the documented format.
 
-## 6. Import Markdown ☐
+## 6. Import Markdown ☑
 *Moving in from Obsidian/Notion exports, or restoring an export.*
 - `import DIR --to SECTION` creates one page per `.md` file (front matter `title`
   respected, images embedded), with `--update` to replace pages whose
