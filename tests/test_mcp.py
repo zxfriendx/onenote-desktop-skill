@@ -61,3 +61,12 @@ def test_list_read_and_todos():
 def test_errors_come_back_as_tool_errors():
     result = call("onenote_read_page", page="Nope/Nothing")
     assert result.is_error and "No page" in result.content[0].text
+
+
+def test_readme_tool_count_matches():
+    import pathlib
+    import re
+
+    readme = (pathlib.Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    claimed = int(re.search(r"The server exposes (\d+) tools", readme).group(1))
+    assert claimed == len(call(None).tools)

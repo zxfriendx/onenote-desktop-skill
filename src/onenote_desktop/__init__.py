@@ -13,7 +13,7 @@ Quick start::
     Writer().create_page(section.id, "# Hello\\n\\n- [ ] from Python")
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 from . import filters
 from .client import OneNoteClient, OneNoteError, PageSource, connect

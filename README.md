@@ -91,7 +91,7 @@ If `onenote-desktop` isn't on your PATH, use the full path to `python.exe` as th
 `command`, with `"args": ["-m", "onenote_desktop", "mcp"]`. For Claude Code:
 `claude mcp add onenote -- onenote-desktop mcp`.
 
-The server exposes 17 tools (`onenote_search`, `onenote_read_page`,
+The server exposes 18 tools (`onenote_search`, `onenote_read_page`,
 `onenote_todos`, `onenote_recent`, `onenote_create_page`, `onenote_append`,
 `onenote_insert`, `onenote_check_todo`, `onenote_edit_paragraph`,
 `onenote_replace_page`, `onenote_delete_page`, `onenote_restore`, and more). Each
